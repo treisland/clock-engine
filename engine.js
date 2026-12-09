@@ -71,6 +71,7 @@
               <div class="premiere-controls">
                 <select id="ch-preset-select" class="hud-select" aria-label="Target Date"></select>
                 <input type="datetime-local" id="ch-custom-dt" class="hud-datetime hidden" aria-label="Custom date and time" />
+                <button class="util-btn cal-btn" id="ch-btn-cal" title="Download .ics calendar reminder">+ CALENDAR</button>
               </div>
               <span class="meta-tag emerald" id="ch-phase-tag"></span>
             </div>
@@ -164,9 +165,17 @@
               <div class="modal-panel"><span class="intel-label">${cfg.modalAppearancesLabel || "KEY REFERENCES"}</span><div class="chip-row" id="ch-m-chips"></div></div>
             </div>
             <div class="modal-connections-wrap"><span class="intel-label">${cfg.modalConnectionsLabel || "CONNECTED ENTRIES"}</span><div class="chip-row" id="ch-m-conns"></div></div>
+            <div class="modal-actions-bar">
+              <div class="modal-nav-group">
+                <button class="util-btn" id="ch-m-prev">&larr; PREV</button>
+                <button class="util-btn" id="ch-m-next">NEXT &rarr;</button>
+              </div>
+              <button class="util-btn" id="ch-m-share">COPY SHARE LINK</button>
+            </div>
           </div>
         </div>
       </div>
+      <div class="hud-toast" id="ch-toast" role="status" aria-live="polite"></div>
     `;
   }
 
@@ -198,6 +207,17 @@
 
     const prefix = cfg.storagePrefix || "clockhub";
     const $ = (id) => document.getElementById(id);
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let toastTimer = null;
+
+    function showToast(msg) {
+      const el = $("ch-toast");
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add("visible");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("visible"), 2400);
+    }
 
     $("ch-btn-sfx").addEventListener("click", (e) => {
       sfxEnabled = !sfxEnabled;
@@ -365,6 +385,37 @@
     $("ch-custom-dt").addEventListener("change", (e) => {
       if (e.target.value) { localStorage.setItem(`${prefix}_custom_${activeItem.id}`, e.target.value); loadTargetTime(); updateCountdown(); }
     });
+    $("ch-btn-cal").addEventListener("click", () => {
+      if (!activeItem) return;
+      const dt = new Date(targetTime);
+      const fmt = (d) => d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+      const end = new Date(dt.getTime() + 3600000);
+      const presetOpt = $("ch-preset-select").selectedOptions[0];
+      const summary = `${activeItem.title} — ${presetOpt ? presetOpt.textContent : "Milestone"}`;
+      const ics = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//ClockHub//EN",
+        "BEGIN:VEVENT",
+        `UID:${activeItem.id}-${targetTime}@clockhub`,
+        `DTSTAMP:${fmt(new Date())}`,
+        `DTSTART:${fmt(dt)}`,
+        `DTEND:${fmt(end)}`,
+        `SUMMARY:${summary}`,
+        `DESCRIPTION:${activeItem.subtitle || ""}`,
+        "END:VEVENT",
+        "END:VCALENDAR",
+      ].join("\r\n");
+      const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${activeItem.id}-countdown.ics`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("CALENDAR EVENT (.ICS) DOWNLOADED");
+      playTone(680, 0.06, "triangle", 0.04);
+    });
     setInterval(updateCountdown, 1000);
 
     function initFilters() {
@@ -506,6 +557,10 @@
       Array.from($("ch-track").children).forEach((c, i) => c.classList.toggle("is-active", i === activeIndex));
       Array.from($("ch-dots").children).forEach((d, i) => d.classList.toggle("active", i === activeIndex));
       $("ch-counter").textContent = `${pad2(activeIndex + 1)} / ${pad2(total)}`;
+      const activeEntry = filteredEntries[activeIndex];
+      if (activeEntry) {
+        try { const u = new URL(window.location.href); u.searchParams.set("card", activeEntry.id); window.history.replaceState(null, "", u.toString()); } catch {}
+      }
       centerActive(animate);
       if (animate) playTone(430, 0.035, "sine", 0.025);
     }
@@ -541,6 +596,31 @@
       $("ch-modal").classList.remove("hidden");
       playTone(720, 0.06, "triangle", 0.04);
     }
+
+    function stepModal(delta) {
+      if (!filteredEntries.length) return;
+      let next = activeIndex + delta;
+      for (let i = 0; i < filteredEntries.length; i++) {
+        const candIdx = ((next % filteredEntries.length) + filteredEntries.length) % filteredEntries.length;
+        if (!isLocked(filteredEntries[candIdx])) {
+          setActiveIndex(candIdx);
+          openModal(filteredEntries[candIdx]);
+          return;
+        }
+        next += delta;
+      }
+    }
+
+    $("ch-m-prev").addEventListener("click", () => stepModal(-1));
+    $("ch-m-next").addEventListener("click", () => stepModal(1));
+    $("ch-m-share").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        showToast("DIRECT LINK COPIED TO CLIPBOARD");
+      } catch {
+        showToast("COPY THE URL FROM YOUR ADDRESS BAR");
+      }
+    });
 
     $("ch-modal-close").addEventListener("click", () => $("ch-modal").classList.add("hidden"));
     $("ch-modal").addEventListener("click", (e) => { if (e.target === $("ch-modal")) $("ch-modal").classList.add("hidden"); });
@@ -595,15 +675,18 @@
     function animateCanvas() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       for (const p of particles) {
-        p.x += p.vx; p.y += p.vy;
-        if (p.x < 0) p.x = canvas.width; if (p.x > canvas.width) p.x = 0;
-        if (p.y < 0) p.y = canvas.height; if (p.y > canvas.height) p.y = 0;
+        if (!reducedMotion) {
+          p.x += p.vx; p.y += p.vy;
+          if (p.x < 0) p.x = canvas.width; if (p.x > canvas.width) p.x = 0;
+          if (p.y < 0) p.y = canvas.height; if (p.y > canvas.height) p.y = 0;
+        }
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
         ctx.fillStyle = p.color; ctx.globalAlpha = p.alpha; ctx.fill();
       }
-      ctx.globalAlpha = 1; requestAnimationFrame(animateCanvas);
+      ctx.globalAlpha = 1;
+      if (!reducedMotion) requestAnimationFrame(animateCanvas);
     }
-    resizeCanvas(); animateCanvas();
+    resizeCanvas(); initParticles(); animateCanvas();
     window.addEventListener("resize", () => { resizeCanvas(); initParticles(); });
 
     function loadItem(itemId) {
@@ -642,7 +725,12 @@
 
     const params = new URLSearchParams(window.location.search);
     const initial = (cfg.queryParam && params.get(cfg.queryParam)) || localStorage.getItem(`${prefix}_active`) || cfg.defaultItem;
+    const initialCard = params.get("card");
     loadItem(initial);
+    if (initialCard) {
+      const idx = filteredEntries.findIndex((x) => x.id === initialCard);
+      if (idx !== -1) setActiveIndex(idx, false);
+    }
   }
 
   window.ClockHub = { init };

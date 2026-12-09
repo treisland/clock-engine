@@ -342,3 +342,72 @@ kbd { font-family: var(--font-mono); font-size: 0.72rem; padding: 2px 6px; borde
   .search-input { width: 100%; }
   .dossier-card { flex: 0 0 82vw; }
 }
+
+/* v1.1.0 UI/UX Enhancements */
+.dossier-card:focus-visible,
+.util-btn:focus-visible,
+.filter-btn:focus-visible,
+.nav-arrow:focus-visible,
+.connection-chip:focus-visible,
+.source-chip:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.cal-btn {
+  border-color: rgba(255, 255, 255, 0.18);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.modal-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.modal-nav-group {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.hud-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(16px);
+  z-index: 80;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(10, 14, 24, 0.95);
+  border: 1px solid var(--accent-primary);
+  color: var(--accent-primary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 20px var(--accent-primary-glow);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.hud-toast.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dossier-card,
+  .carousel-track,
+  .card-promo-img,
+  .digit-ring,
+  .pulse-dot {
+    animation: none !important;
+    transition: none !important;
+  }
+}
