@@ -957,9 +957,25 @@
         }
       }
       $("ch-m-emblem").innerHTML = getIcon(d.iconKey);
+      const modalCardEl = $("ch-modal").querySelector(".modal-card");
       const mImg = $("ch-m-img");
-      if (d.image) { mImg.src = d.image; mImg.alt = d.title; mImg.style.objectPosition = d.imagePos || "center 20%"; mImg.style.display = "block"; mImg.onerror = () => { mImg.style.display = "none"; }; }
-      else mImg.style.display = "none";
+      function syncModalOrientation() {
+        if (!modalCardEl) return;
+        const isPortrait = mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92;
+        modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
+      }
+      if (d.image) {
+        mImg.onload = syncModalOrientation;
+        mImg.src = d.image;
+        mImg.alt = d.title;
+        mImg.style.objectPosition = d.imagePos || "center top";
+        mImg.style.display = "block";
+        mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); };
+        if (mImg.complete && mImg.naturalWidth) syncModalOrientation();
+      } else {
+        mImg.style.display = "none";
+        if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal");
+      }
       $("ch-m-cat").textContent = d.categoryLabel; $("ch-m-date").textContent = d.timelineDate;
       $("ch-m-title").textContent = d.title; $("ch-m-sub").textContent = d.subtitle;
       $("ch-m-sector").textContent = getSector(d); $("ch-m-status").textContent = d.status;
