@@ -32,6 +32,7 @@
                   <span class="hub-tag">${cfg.hubTag || ""}</span>
                 </div>
                 <div class="hub-controls">
+                  <div class="next-up-strip" id="ch-next-up" aria-label="Upcoming drops"></div>
                   <div class="quick-show-pills" id="ch-quick-pills" role="group"></div>
                   <button class="util-btn hub-browse-btn" id="ch-open-picker">${cfg.browseButtonLabel || "BROWSE &#9662;"}</button>
                 </div>
@@ -79,7 +80,10 @@
                 </select>
                 <button class="util-btn cal-btn" id="ch-btn-cal" title="Download .ics calendar reminder">+ CALENDAR</button>
               </div>
-              <span class="meta-tag emerald" id="ch-phase-tag"></span>
+              <div class="countdown-meta-right">
+                <button class="util-btn" id="ch-btn-compact" aria-pressed="false" title="Toggle Compact Countdown Mode">COMPACT HUD</button>
+                <span class="meta-tag emerald" id="ch-phase-tag"></span>
+              </div>
             </div>
             <div class="tz-readout" id="ch-tz-readout"></div>
             <div class="clock-grid" role="timer" aria-live="off">
@@ -110,6 +114,7 @@
                 <button class="util-btn active" id="ch-view-carousel">CAROUSEL</button>
                 <button class="util-btn" id="ch-view-timeline">TIMELINE</button>
               </div>
+              <button class="util-btn" id="ch-btn-pinned" aria-pressed="false" title="Show pinned entries">&#9733; PINNED <span class="count-badge" id="ch-pinned-count">0</span></button>
               <button class="util-btn" id="ch-btn-autoplay" aria-pressed="false">AUTO-PLAY</button>
             </div>
           </div>
@@ -179,7 +184,10 @@
                 <button class="util-btn" id="ch-m-prev">&larr; PREV</button>
                 <button class="util-btn" id="ch-m-next">NEXT &rarr;</button>
               </div>
-              <button class="util-btn" id="ch-m-share">COPY SHARE LINK</button>
+              <div class="modal-nav-group">
+                <button class="util-btn" id="ch-m-pin" aria-pressed="false">&#9733; PIN</button>
+                <button class="util-btn" id="ch-m-share">COPY SHARE LINK</button>
+              </div>
             </div>
           </div>
         </div>
@@ -264,7 +272,63 @@
     let activeIndex = 0;
     let autoplayTimer = null;
     let stageHovered = false;
+    let pinnedOnly = false;
+    let modalEntry = null;
     const prevValues = { days: "", hours: "", minutes: "", seconds: "" };
+
+    function getPinnedSet() {
+      if (!activeItem) return new Set();
+      try {
+        const raw = localStorage.getItem(`${prefix}_pins_${activeItem.id}`);
+        return new Set(raw ? JSON.parse(raw) : []);
+      } catch { return new Set(); }
+    }
+
+    function savePinnedSet(set) {
+      if (!activeItem) return;
+      try { localStorage.setItem(`${prefix}_pins_${activeItem.id}`, JSON.stringify(Array.from(set))); } catch {}
+    }
+
+    function updatePinnedCount() {
+      const el = $("ch-pinned-count");
+      if (el) el.textContent = String(getPinnedSet().size);
+    }
+
+    function togglePin(id) {
+      const set = getPinnedSet();
+      if (set.has(id)) set.delete(id); else set.add(id);
+      savePinnedSet(set);
+      updatePinnedCount();
+      if (modalEntry && modalEntry.id === id) {
+        const mp = $("ch-m-pin");
+        const isPinned = set.has(id);
+        mp.setAttribute("aria-pressed", String(isPinned));
+        mp.textContent = isPinned ? "★ PINNED" : "★ PIN";
+      }
+      if (pinnedOnly) applyFilters(); else renderCurrentView();
+      playTone(640, 0.04);
+    }
+
+    function applyCompactMode(on) {
+      document.body.classList.toggle("is-compact-hud", on);
+      const btn = $("ch-btn-compact");
+      if (btn) btn.setAttribute("aria-pressed", String(on));
+      try { localStorage.setItem(`${prefix}_compact`, on ? "1" : "0"); } catch {}
+      if (viewMode === "carousel") setTimeout(() => centerActive(false), 60);
+    }
+
+    applyCompactMode(localStorage.getItem(`${prefix}_compact`) === "1");
+    $("ch-btn-compact").addEventListener("click", () => {
+      applyCompactMode(!document.body.classList.contains("is-compact-hud"));
+      playTone(580, 0.04);
+    });
+
+    $("ch-btn-pinned").addEventListener("click", (e) => {
+      pinnedOnly = !pinnedOnly;
+      e.currentTarget.setAttribute("aria-pressed", String(pinnedOnly));
+      applyFilters();
+      playTone(540, 0.04);
+    });
 
     function pad2(n) { return String(n).padStart(2, "0"); }
     function getEntries(item) { return item.dossiers || item.briefings || []; }
@@ -297,6 +361,28 @@
     // Hub Switcher
     let pickerMedium = "all";
     let pickerQuery = "";
+    function renderNextUpStrip() {
+      const wrap = $("ch-next-up");
+      if (!wrap) return;
+      wrap.innerHTML = "";
+      const now = Date.now();
+      Object.values(cfg.items || {}).forEach((item) => {
+        const preset = (item.presets || {})[item.defaultPreset] || Object.values(item.presets || {})[0];
+        if (!preset) return;
+        const diff = Math.max(0, new Date(preset.iso).getTime() - now);
+        const d = Math.floor(diff / 86400000);
+        const h = Math.floor((diff / 3600000) % 24);
+        const btn = document.createElement("button");
+        btn.className = "next-up-pill";
+        btn.innerHTML = `${item.title}: <strong>${d}D ${pad2(h)}H</strong>`;
+        btn.title = `Jump to ${item.title} (${preset.label})`;
+        btn.addEventListener("click", () => {
+          if (!activeItem || activeItem.id !== item.id) { loadItem(item.id); playTone(620, 0.05, "triangle", 0.04); }
+        });
+        wrap.appendChild(btn);
+      });
+    }
+
     function renderQuickPills() {
       const el = $("ch-quick-pills");
       if (!el) return;
@@ -520,20 +606,23 @@
 
     function applyFilters() {
       const q = searchQuery.trim().toLowerCase();
+      const pins = getPinnedSet();
       filteredEntries = getEntries(activeItem).filter((d) => {
         const mCat = currentCategory === "all" || d.type === currentCategory;
         const mSec = currentSector === "all" || getSector(d) === currentSector;
         const mSig = cfg.gateMode === "signal" ? (d.signalLevel || 1) >= gateValue : true;
+        const mPin = !pinnedOnly || pins.has(d.id);
         const mQ = !q || d.title.toLowerCase().includes(q) || d.subtitle.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q) || getSector(d).toLowerCase().includes(q);
-        return mCat && mSec && mSig && mQ;
+        return mCat && mSec && mSig && mPin && mQ;
       });
       activeIndex = 0;
       renderCurrentView();
     }
 
     function resetFilters() {
-      currentCategory = "all"; currentSector = "all"; searchQuery = "";
+      currentCategory = "all"; currentSector = "all"; searchQuery = ""; pinnedOnly = false;
       $("ch-sector-select").value = "all"; $("ch-search").value = "";
+      $("ch-btn-pinned").setAttribute("aria-pressed", "false");
       if (cfg.gateMode === "signal" && $("ch-gate-select")) { gateValue = 1; $("ch-gate-select").value = "1"; }
       Array.from($("ch-filter-pills").children).forEach((b) => b.classList.toggle("active", b.dataset.filter === "all"));
       applyFilters();
@@ -559,15 +648,19 @@
     function renderCarousel() {
       const track = $("ch-track"); const dots = $("ch-dots");
       track.innerHTML = ""; dots.innerHTML = "";
+      const pins = getPinnedSet();
       filteredEntries.forEach((d, idx) => {
         const svg = getIcon(d.iconKey);
         const locked = isLocked(d);
+        const isPinned = pins.has(d.id);
         const card = document.createElement("article");
         card.className = `dossier-card${locked ? " is-spoiled" : ""}`;
         card.dataset.accent = d.accent;
         card.setAttribute("tabindex", "0");
         const lockHtml = locked ? `<div class="spoiler-lock"><span>[REDACTED // SEASON ${d.minSeason} SPOILER]</span><small>Raise Spoiler Guard to unlock</small></div>` : "";
-        const imgHtml = d.image ? `<img class="card-promo-img" src="${d.image}" alt="${d.title}" loading="lazy" onerror="this.style.display='none'" />` : "";
+        const imgPosStyle = d.imagePos ? ` style="object-position:${d.imagePos}"` : "";
+        const imgHtml = d.image ? `<img class="card-promo-img" src="${d.image}" alt="${d.title}" loading="lazy"${imgPosStyle} onerror="this.style.display='none'" />` : "";
+        const pinHtml = !locked ? `<button class="card-pin-btn${isPinned ? " pinned" : ""}" aria-pressed="${isPinned}" title="Pin dossier">${isPinned ? "★" : "☆"}</button>` : "";
         card.innerHTML = `
           ${lockHtml}
           <div class="card-media">
@@ -582,7 +675,12 @@
             <div class="card-badges"><span class="meta-badge">${getSector(d)}</span><span class="meta-badge">${d.status}</span></div>
             <p class="card-summary">${d.summary}</p>
             <div class="card-intel"><span class="intel-label">${d.intelLabel}</span><span class="intel-value">${d.intelValue}</span></div>
-          </div>`;
+          </div>
+          ${pinHtml}`;
+        const pinBtn = card.querySelector(".card-pin-btn");
+        if (pinBtn) {
+          pinBtn.addEventListener("click", (e) => { e.stopPropagation(); togglePin(d.id); });
+        }
         card.addEventListener("click", () => {
           if (didDragMove) return;
           if (idx === activeIndex && !locked) openModal(d); else setActiveIndex(idx);
@@ -647,9 +745,13 @@
     }
 
     function openModal(d) {
+      modalEntry = d;
+      const isPinned = getPinnedSet().has(d.id);
+      const mp = $("ch-m-pin");
+      if (mp) { mp.setAttribute("aria-pressed", String(isPinned)); mp.textContent = isPinned ? "★ PINNED" : "★ PIN"; }
       $("ch-m-emblem").innerHTML = getIcon(d.iconKey);
       const mImg = $("ch-m-img");
-      if (d.image) { mImg.src = d.image; mImg.alt = d.title; mImg.style.display = "block"; mImg.onerror = () => { mImg.style.display = "none"; }; }
+      if (d.image) { mImg.src = d.image; mImg.alt = d.title; mImg.style.objectPosition = d.imagePos || "center 20%"; mImg.style.display = "block"; mImg.onerror = () => { mImg.style.display = "none"; }; }
       else mImg.style.display = "none";
       $("ch-m-cat").textContent = d.categoryLabel; $("ch-m-date").textContent = d.timelineDate;
       $("ch-m-title").textContent = d.title; $("ch-m-sub").textContent = d.subtitle;
@@ -694,6 +796,7 @@
 
     $("ch-m-prev").addEventListener("click", () => stepModal(-1));
     $("ch-m-next").addEventListener("click", () => stepModal(1));
+    $("ch-m-pin").addEventListener("click", () => { if (modalEntry) togglePin(modalEntry.id); });
     $("ch-m-share").addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(window.location.href);
@@ -831,8 +934,9 @@
       const co = document.createElement("option"); co.value = "custom"; co.textContent = cfg.customLabel || "CUSTOM TARGET"; ps.appendChild(co);
       loadTargetTime(); updateCountdown();
 
-      currentCategory = "all"; currentSector = "all"; searchQuery = ""; $("ch-search").value = "";
-      initFilters(); renderQuickPills(); applyFilters(); initParticles();
+      currentCategory = "all"; currentSector = "all"; searchQuery = ""; pinnedOnly = false;
+      $("ch-search").value = ""; $("ch-btn-pinned").setAttribute("aria-pressed", "false");
+      updatePinnedCount(); initFilters(); renderQuickPills(); renderNextUpStrip(); applyFilters(); initParticles();
     }
 
     const params = new URLSearchParams(window.location.search);
