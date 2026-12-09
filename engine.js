@@ -86,7 +86,14 @@
               </div>
             </div>
             <div class="tz-readout" id="ch-tz-readout"></div>
-            <div class="clock-grid" role="timer" aria-live="off">
+            <div class="archive-banner hidden" id="ch-archive-banner">
+              <div class="archive-banner-left">
+                <span class="archive-status-badge" id="ch-arch-status">SERIES COMPLETE</span>
+                <span class="archive-span" id="ch-arch-span"></span>
+              </div>
+              <div class="archive-stats-row" id="ch-arch-stats"></div>
+            </div>
+            <div class="clock-grid" id="ch-clock-grid" role="timer" aria-live="off">
               <div class="time-unit"><div class="digit-card"><div class="digit-ring" aria-hidden="true"></div><span class="digit-value" id="cd-days">00</span></div><span class="unit-label">DAYS</span></div>
               <div class="time-sep" aria-hidden="true">:</div>
               <div class="time-unit"><div class="digit-card"><div class="digit-ring" aria-hidden="true"></div><span class="digit-value" id="cd-hours">00</span></div><span class="unit-label">HOURS</span></div>
@@ -384,15 +391,21 @@
       wrap.innerHTML = "";
       const now = Date.now();
       Object.values(cfg.items || {}).forEach((item) => {
-        const preset = (item.presets || {})[item.defaultPreset] || Object.values(item.presets || {})[0];
-        if (!preset) return;
-        const diff = Math.max(0, new Date(preset.iso).getTime() - now);
-        const d = Math.floor(diff / 86400000);
-        const h = Math.floor((diff / 3600000) % 24);
         const btn = document.createElement("button");
         btn.className = "next-up-pill";
-        btn.innerHTML = `${item.title}: <strong>${d}D ${pad2(h)}H</strong>`;
-        btn.title = `Jump to ${item.title} (${preset.label})`;
+        if (item.mode === "archive") {
+          const badge = item.archiveBadge || (item.archiveStats && item.archiveStats.seasons) || "ARCHIVE";
+          btn.innerHTML = `${item.title}: <strong>${badge}</strong>`;
+          btn.title = `Open ${item.title} Archive`;
+        } else {
+          const preset = (item.presets || {})[item.defaultPreset] || Object.values(item.presets || {})[0];
+          if (!preset) return;
+          const diff = Math.max(0, new Date(preset.iso).getTime() - now);
+          const d = Math.floor(diff / 86400000);
+          const h = Math.floor((diff / 3600000) % 24);
+          btn.innerHTML = `${item.title}: <strong>${d}D ${pad2(h)}H</strong>`;
+          btn.title = `Jump to ${item.title} (${preset.label})`;
+        }
         btn.addEventListener("click", () => {
           if (!activeItem || activeItem.id !== item.id) { loadItem(item.id); playTone(620, 0.05, "triangle", 0.04); }
         });
@@ -509,11 +522,39 @@
     });
 
     function loadTargetTime() {
-      const mode = localStorage.getItem(`${prefix}_preset_${activeItem.id}`) || activeItem.defaultPreset;
+      const mode = localStorage.getItem(`${prefix}_preset_${activeItem.id}`) || (activeItem.mode === "archive" ? "archive" : activeItem.defaultPreset);
       const savedCustom = localStorage.getItem(`${prefix}_custom_${activeItem.id}`) || "2026-12-31T20:00";
       const ps = $("ch-preset-select");
-      ps.value = ps.querySelector(`option[value="${mode}"]`) ? mode : activeItem.defaultPreset;
+      ps.value = ps.querySelector(`option[value="${mode}"]`) ? mode : (activeItem.mode === "archive" ? "archive" : activeItem.defaultPreset);
       $("ch-custom-dt").value = savedCustom;
+
+      const isArchiveBanner = activeItem.mode === "archive" && ps.value !== "custom";
+      $("ch-archive-banner").classList.toggle("hidden", !isArchiveBanner);
+      $("ch-clock-grid").classList.toggle("hidden", isArchiveBanner);
+      $("ch-countdown-hud").querySelector(".incursion-meter").classList.toggle("hidden", isArchiveBanner);
+      $("ch-tz-readout").classList.toggle("hidden", isArchiveBanner);
+      $("ch-tz-select").classList.toggle("hidden", isArchiveBanner);
+      $("ch-btn-cal").classList.toggle("hidden", isArchiveBanner);
+
+      if (isArchiveBanner) {
+        $("ch-custom-dt").classList.add("hidden");
+        const st = activeItem.archiveStats || {};
+        $("ch-arch-status").textContent = st.status || "SERIES COMPLETE";
+        $("ch-arch-span").textContent = st.span || "";
+        const statsEl = $("ch-arch-stats");
+        statsEl.innerHTML = "";
+        [st.seasons, st.episodes, st.network].filter(Boolean).forEach((val) => {
+          const sp = document.createElement("span");
+          sp.className = "archive-stat-chip";
+          sp.textContent = val;
+          statsEl.appendChild(sp);
+        });
+        $("ch-phase-tag").textContent = (activeItem.phaseLabels && activeItem.phaseLabels.archive) || "ARCHIVE MODE";
+        $("ch-countdown-hud").classList.remove("arrived");
+        $("ch-secondary-clocks").innerHTML = "";
+        return;
+      }
+
       if (ps.value === "custom") {
         $("ch-custom-dt").classList.remove("hidden");
         targetTime = new Date(savedCustom).getTime() || Date.now();
@@ -528,6 +569,7 @@
 
     function updateCountdown() {
       if (!activeItem) return;
+      if (activeItem.mode === "archive" && $("ch-preset-select").value !== "custom") return;
       const now = Date.now();
       const diff = Math.max(0, targetTime - now);
       const vals = {
@@ -1152,10 +1194,13 @@
       });
       applyTheme(localStorage.getItem(`${prefix}_theme_${item.id}`) || item.defaultTheme || "");
 
-      epochTime = new Date(item.epochIso).getTime();
+      epochTime = new Date(item.epochIso || Date.now()).getTime();
       const ps = $("ch-preset-select"); ps.innerHTML = "";
+      if (item.mode === "archive") {
+        const ao = document.createElement("option"); ao.value = "archive"; ao.textContent = "SERIES ARCHIVE // COMPLETE RUN"; ps.appendChild(ao);
+      }
       Object.entries(item.presets || {}).forEach(([k, v]) => { const o = document.createElement("option"); o.value = k; o.textContent = v.label; ps.appendChild(o); });
-      const co = document.createElement("option"); co.value = "custom"; co.textContent = cfg.customLabel || "CUSTOM TARGET"; ps.appendChild(co);
+      const co = document.createElement("option"); co.value = "custom"; co.textContent = item.mode === "archive" ? "CUSTOM REWATCH PARTY" : (cfg.customLabel || "CUSTOM TARGET"); ps.appendChild(co);
       loadTargetTime(); updateCountdown();
 
       currentCategory = "all"; currentSector = "all"; searchQuery = ""; pinnedOnly = false;
