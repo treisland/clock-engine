@@ -744,11 +744,13 @@
       list.innerHTML = "";
       const sorted = [...filteredEntries].sort((a, b) => a.chronologyOrder - b.chronologyOrder);
       $("ch-counter").textContent = `${pad2(sorted.length)} ENTRIES`;
-      sorted.forEach((d) => {
+      sorted.forEach((raw) => {
+        const d = resolveEntry(raw);
         const svg = getIcon(d.iconKey);
         const locked = isLocked(d);
         const row = document.createElement("div"); row.className = "timeline-item"; row.dataset.accent = d.accent;
-        const imgHtml = d.image && !locked ? `<img src="${d.image}" alt="${d.title}" loading="lazy" onerror="this.style.display='none'" />` : "";
+        const imgPosStyle = d.imagePos ? ` style="object-position:${d.imagePos}"` : ` style="object-position:center top"`;
+        const imgHtml = d.image && !locked ? `<img src="${d.image}" alt="${d.title}" loading="lazy"${imgPosStyle} onerror="this.style.display='none'" />` : "";
         row.innerHTML = `
           <div class="timeline-node" aria-hidden="true"></div>
           <article class="timeline-card" tabindex="0">
@@ -760,7 +762,7 @@
               <p class="card-summary">${locked ? "Adjust Spoiler Guard above to view." : d.summary}</p>
             </div>
           </article>`;
-        row.querySelector(".timeline-card").addEventListener("click", () => { if (!locked) openModal(d); });
+        row.querySelector(".timeline-card").addEventListener("click", () => { if (!locked) openModal(raw); });
         list.appendChild(row);
       });
     }
@@ -945,7 +947,7 @@
           mv.querySelectorAll(".variant-btn").forEach((vb) => {
             vb.addEventListener("click", () => {
               selectedVariants[raw.id] = vb.dataset.variant;
-              if (viewMode === "carousel") renderCarousel();
+              renderCurrentView();
               openModal(raw);
             });
           });
