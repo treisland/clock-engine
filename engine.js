@@ -171,6 +171,7 @@
           <div class="modal-content">
             <div class="modal-title-row">
               <div><h2 class="modal-title" id="ch-m-title"></h2><p class="modal-subtitle" id="ch-m-sub"></p></div>
+              <div class="variant-toggle hidden" id="ch-m-variants" role="group" aria-label="Era variant"></div>
               <div class="card-badges"><span class="meta-badge" id="ch-m-sector"></span><span class="meta-badge" id="ch-m-status"></span></div>
             </div>
             <p class="modal-briefing" id="ch-m-brief"></p>
@@ -274,7 +275,15 @@
     let stageHovered = false;
     let pinnedOnly = false;
     let modalEntry = null;
+    const selectedVariants = {};
     const prevValues = { days: "", hours: "", minutes: "", seconds: "" };
+
+    function resolveEntry(d) {
+      if (!d || !d.variants || !d.variants.length) return d;
+      const vid = selectedVariants[d.id] || d.variants[0].id;
+      const v = d.variants.find((x) => x.id === vid) || d.variants[0];
+      return { ...d, ...v, id: d.id, _variantId: v.id };
+    }
 
     function getPinnedSet() {
       if (!activeItem) return new Set();
@@ -599,7 +608,12 @@
       });
       const sf = $("ch-sector-select");
       sf.innerHTML = `<option value="all">${cfg.sectorLabel || "ALL ZONES"}</option>`;
-      Array.from(new Set(entries.map(getSector).filter(Boolean))).forEach((s) => {
+      const sectorSet = new Set();
+      entries.forEach((d) => {
+        if (getSector(d)) sectorSet.add(getSector(d));
+        (d.variants || []).forEach((v) => { if (v.eraMatch) sectorSet.add(v.eraMatch); });
+      });
+      Array.from(sectorSet).forEach((s) => {
         const opt = document.createElement("option"); opt.value = s; opt.textContent = s; sf.appendChild(opt);
       });
     }
@@ -609,7 +623,11 @@
       const pins = getPinnedSet();
       filteredEntries = getEntries(activeItem).filter((d) => {
         const mCat = currentCategory === "all" || d.type === currentCategory;
-        const mSec = currentSector === "all" || getSector(d) === currentSector;
+        const matchVariantEra = (d.variants || []).find((v) => v.eraMatch === currentSector);
+        if (currentSector !== "all" && matchVariantEra) {
+          selectedVariants[d.id] = matchVariantEra.id;
+        }
+        const mSec = currentSector === "all" || getSector(d) === currentSector || Boolean(matchVariantEra);
         const mSig = cfg.gateMode === "signal" ? (d.signalLevel || 1) >= gateValue : true;
         const mPin = !pinnedOnly || pins.has(d.id);
         const mQ = !q || d.title.toLowerCase().includes(q) || d.subtitle.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q) || getSector(d).toLowerCase().includes(q);
@@ -649,7 +667,8 @@
       const track = $("ch-track"); const dots = $("ch-dots");
       track.innerHTML = ""; dots.innerHTML = "";
       const pins = getPinnedSet();
-      filteredEntries.forEach((d, idx) => {
+      filteredEntries.forEach((raw, idx) => {
+        const d = resolveEntry(raw);
         const svg = getIcon(d.iconKey);
         const locked = isLocked(d);
         const isPinned = pins.has(d.id);
@@ -660,6 +679,11 @@
         const lockHtml = locked ? `<div class="spoiler-lock"><span>[REDACTED // SEASON ${d.minSeason} SPOILER]</span><small>Raise Spoiler Guard to unlock</small></div>` : "";
         const imgPosStyle = d.imagePos ? ` style="object-position:${d.imagePos}"` : "";
         const imgHtml = d.image ? `<img class="card-promo-img" src="${d.image}" alt="${d.title}" loading="lazy"${imgPosStyle} onerror="this.style.display='none'" />` : "";
+        const variantHtml = raw.variants && raw.variants.length
+          ? `<div class="variant-toggle" role="group" aria-label="Era toggle">${raw.variants
+              .map((v) => `<button class="variant-btn${v.id === d._variantId ? " active" : ""}" data-variant="${v.id}">${v.label}</button>`)
+              .join("")}</div>`
+          : "";
         const pinHtml = !locked ? `<button class="card-pin-btn${isPinned ? " pinned" : ""}" aria-pressed="${isPinned}" title="Pin dossier">${isPinned ? "★" : "☆"}</button>` : "";
         card.innerHTML = `
           ${lockHtml}
@@ -669,6 +693,7 @@
             <div class="card-media-scrim" aria-hidden="true"></div>
             <span class="card-type-pill">${d.categoryLabel}</span>
             <div class="card-emblem" aria-hidden="true">${svg}</div>
+            ${variantHtml}
           </div>
           <div class="card-body">
             <div><h2 class="card-title">${d.title}</h2><p class="card-subtitle">${d.subtitle}</p></div>
@@ -677,13 +702,21 @@
             <div class="card-intel"><span class="intel-label">${d.intelLabel}</span><span class="intel-value">${d.intelValue}</span></div>
           </div>
           ${pinHtml}`;
+        card.querySelectorAll(".variant-btn").forEach((vb) => {
+          vb.addEventListener("click", (e) => {
+            e.stopPropagation();
+            selectedVariants[raw.id] = vb.dataset.variant;
+            renderCarousel();
+            playTone(600, 0.04);
+          });
+        });
         const pinBtn = card.querySelector(".card-pin-btn");
         if (pinBtn) {
           pinBtn.addEventListener("click", (e) => { e.stopPropagation(); togglePin(d.id); });
         }
         card.addEventListener("click", () => {
           if (didDragMove) return;
-          if (idx === activeIndex && !locked) openModal(d); else setActiveIndex(idx);
+          if (idx === activeIndex && !locked) openModal(raw); else setActiveIndex(idx);
         });
         track.appendChild(card);
         const dot = document.createElement("button"); dot.className = "dot-btn";
@@ -744,11 +777,31 @@
       if (animate) playTone(430, 0.035, "sine", 0.025);
     }
 
-    function openModal(d) {
-      modalEntry = d;
+    function openModal(raw) {
+      const d = resolveEntry(raw);
+      modalEntry = raw;
       const isPinned = getPinnedSet().has(d.id);
       const mp = $("ch-m-pin");
       if (mp) { mp.setAttribute("aria-pressed", String(isPinned)); mp.textContent = isPinned ? "★ PINNED" : "★ PIN"; }
+      const mv = $("ch-m-variants");
+      if (mv) {
+        if (raw.variants && raw.variants.length) {
+          mv.classList.remove("hidden");
+          mv.innerHTML = raw.variants
+            .map((v) => `<button class="variant-btn${v.id === d._variantId ? " active" : ""}" data-variant="${v.id}">${v.label}</button>`)
+            .join("");
+          mv.querySelectorAll(".variant-btn").forEach((vb) => {
+            vb.addEventListener("click", () => {
+              selectedVariants[raw.id] = vb.dataset.variant;
+              if (viewMode === "carousel") renderCarousel();
+              openModal(raw);
+            });
+          });
+        } else {
+          mv.classList.add("hidden");
+          mv.innerHTML = "";
+        }
+      }
       $("ch-m-emblem").innerHTML = getIcon(d.iconKey);
       const mImg = $("ch-m-img");
       if (d.image) { mImg.src = d.image; mImg.alt = d.title; mImg.style.objectPosition = d.imagePos || "center 20%"; mImg.style.display = "block"; mImg.onerror = () => { mImg.style.display = "none"; }; }
@@ -785,7 +838,7 @@
       let next = activeIndex + delta;
       for (let i = 0; i < filteredEntries.length; i++) {
         const candIdx = ((next % filteredEntries.length) + filteredEntries.length) % filteredEntries.length;
-        if (!isLocked(filteredEntries[candIdx])) {
+        if (!isLocked(resolveEntry(filteredEntries[candIdx]))) {
           setActiveIndex(candIdx);
           openModal(filteredEntries[candIdx]);
           return;
@@ -834,7 +887,7 @@
       else if (e.key === "ArrowLeft") { e.preventDefault(); setActiveIndex(activeIndex - 1); }
       else if (e.key === "Home") { e.preventDefault(); setActiveIndex(0); }
       else if (e.key === "End") { e.preventDefault(); setActiveIndex(filteredEntries.length - 1); }
-      else if (e.key === "Enter") { e.preventDefault(); const d = filteredEntries[activeIndex]; if (!isLocked(d)) openModal(d); }
+      else if (e.key === "Enter") { e.preventDefault(); const raw = filteredEntries[activeIndex]; if (!isLocked(resolveEntry(raw))) openModal(raw); }
     });
 
     let wheelLock = false;

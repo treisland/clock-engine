@@ -626,3 +626,45 @@ body.is-compact-hud .time-sep {
   border-color: var(--accent-primary);
   background: rgba(250, 204, 21, 0.14);
 }
+
+/* Era Variant Toggle (1996 / Present) */
+.variant-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(6, 8, 13, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+}
+
+.card-media .variant-toggle {
+  position: absolute;
+  bottom: 10px;
+  left: 14px;
+  z-index: 7;
+}
+
+.variant-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.variant-btn:hover {
+  color: #ffffff;
+}
+
+.variant-btn.active {
+  background: var(--accent-primary);
+  color: #090b10;
+  font-weight: 700;
+}
