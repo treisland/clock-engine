@@ -777,11 +777,11 @@
       $("ch-counter").textContent = `${pad2(entries.length)} NODES`;
 
       const width = Math.max(760, canvasEl.clientWidth || 960);
-      const cols = Math.max(3, Math.min(4, Math.floor(width / 235)));
+      const cols = Math.max(3, Math.min(4, Math.floor(width / 245)));
       const cellW = width / cols;
-      const cellH = 175;
+      const cellH = 224;
       const rows = Math.ceil(entries.length / cols);
-      const totalH = Math.max(460, rows * cellH + 60);
+      const totalH = Math.max(520, rows * cellH + 80);
       canvasEl.style.height = `${totalH}px`;
       svgEl.setAttribute("viewBox", `0 0 ${width} ${totalH}`);
 
@@ -791,9 +791,9 @@
       entries.forEach((d, idx) => {
         const col = idx % cols;
         const row = Math.floor(idx / cols);
-        const staggerY = (col % 2 === 1) ? 24 : 0;
+        const staggerY = (col % 2 === 1) ? 26 : 0;
         const x = col * cellW + cellW / 2;
-        const y = row * cellH + 92 + staggerY;
+        const y = row * cellH + 115 + staggerY;
         posMap[d.id] = { x, y };
 
         const locked = isLocked(d);
@@ -876,9 +876,9 @@
       function drawStrings() {
         edgeList.forEach(({ a, b, line }) => {
           line.setAttribute("x1", posMap[a].x);
-          line.setAttribute("y1", posMap[a].y - 34);
+          line.setAttribute("y1", posMap[a].y - 52);
           line.setAttribute("x2", posMap[b].x);
-          line.setAttribute("y2", posMap[b].y - 34);
+          line.setAttribute("y2", posMap[b].y - 52);
         });
       }
 

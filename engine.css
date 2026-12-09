@@ -223,7 +223,7 @@ kbd { font-family: var(--font-mono); font-size: 0.72rem; padding: 2px 6px; borde
 }
 .spoiler-lock small { color: var(--text-secondary); font-size: 0.72rem; }
 
-.card-media { position: relative; width: 100%; height: 162px; overflow: hidden; background: #090d16; flex-shrink: 0; }
+.card-media { position: relative; width: 100%; height: 186px; overflow: hidden; background: #070a12; flex-shrink: 0; }
 .card-fallback-art {
   position: absolute; inset: 0; display: grid; place-items: center;
   background: radial-gradient(circle at 50% 40%, var(--accent-primary-glow), transparent 72%), #0a0e18;
@@ -236,8 +236,9 @@ kbd { font-family: var(--font-mono); font-size: 0.72rem; padding: 2px 6px; borde
 .dossier-card[data-accent="gold"] .fallback-emblem { color: var(--accent-gold); }
 
 .card-promo-img, .timeline-thumb img, .modal-img, .show-tile-cover img {
-  position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; display: block;
+  position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; object-position: center center; display: block;
 }
+.show-tile-cover img, .timeline-thumb img { object-fit: cover; }
 .card-promo-img { transition: transform 0.6s cubic-bezier(0.22,1,0.36,1); }
 .dossier-card.is-active .card-promo-img { transform: scale(1.06); }
 
@@ -319,10 +320,11 @@ kbd { font-family: var(--font-mono); font-size: 0.72rem; padding: 2px 6px; borde
   position: absolute; top: 14px; right: 14px; z-index: 5; width: 38px; height: 38px; border-radius: 50%;
   border: 1px solid rgba(255,255,255,0.28); background: rgba(8,11,18,0.85); color: #fff; font-size: 1.4rem; cursor: pointer;
 }
-.modal-hero { position: relative; height: 210px; overflow: hidden; }
+.modal-hero { position: relative; height: 265px; overflow: hidden; background: #070a12; }
 .modal-hero-meta { position: absolute; bottom: 14px; left: 22px; right: 22px; z-index: 3; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .modal-content { padding: 20px 24px 26px; display: flex; flex-direction: column; gap: 16px; }
-.modal-title-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.modal-title-row { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+.modal-title-row .card-badges { align-items: center; align-self: flex-start; }
 .modal-title { margin: 0; font-family: var(--font-display); font-size: 2.25rem; line-height: 0.95; }
 .modal-subtitle { margin: 4px 0 0; font-family: var(--font-hud); font-size: 1.05rem; color: var(--text-secondary); }
 .modal-briefing { margin: 0; font-size: 0.96rem; line-height: 1.65; color: #dce4f0; }
@@ -732,7 +734,7 @@ body.is-compact-hud .time-sep {
 .board-node {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 174px;
+  width: 190px;
   border-radius: 10px;
   background: rgba(14, 18, 28, 0.96);
   border: 1.5px solid rgba(255, 255, 255, 0.16);
@@ -773,8 +775,8 @@ body.is-compact-hud .time-sep {
 }
 
 .board-node-thumb {
-  height: 76px;
-  background: #090d16;
+  height: 124px;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.06), transparent 72%), #070a12;
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -783,7 +785,8 @@ body.is-compact-hud .time-sep {
 .board-node-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center center;
 }
 
 .board-node-icon {
