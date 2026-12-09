@@ -1,0 +1,649 @@
+(() => {
+  function buildShell(root, cfg) {
+    const showHubBar = cfg.showHubBar !== false;
+    const gateHtml =
+      cfg.gateMode && cfg.gateMode !== "none"
+        ? `<select id="ch-gate-select" class="hud-select compact" aria-label="Filter level"></select>`
+        : "";
+
+    const mediumHtml =
+      cfg.mediumFilters && cfg.mediumFilters.length
+        ? `<div class="view-toggle" id="ch-medium-group" role="group" aria-label="Filter by medium">
+            ${cfg.mediumFilters
+              .map(
+                (m, i) =>
+                  `<button class="util-btn${i === 0 ? " active" : ""}" data-medium="${m.id}">${m.label}</button>`
+              )
+              .join("")}
+          </div>`
+        : "";
+
+    root.innerHTML = `
+      <canvas id="cosmos-canvas" aria-hidden="true"></canvas>
+      <div class="halftone-overlay" aria-hidden="true"></div>
+      <div class="vignette-overlay" aria-hidden="true"></div>
+
+      <div class="app-shell">
+        ${
+          showHubBar
+            ? `<nav class="hub-bar" aria-label="Hub Switcher">
+                <div class="hub-brand">
+                  <span class="hub-logo">${cfg.hubLogo || "CLOCK-HUB"}</span>
+                  <span class="hub-tag">${cfg.hubTag || ""}</span>
+                </div>
+                <div class="hub-controls">
+                  <div class="quick-show-pills" id="ch-quick-pills" role="group"></div>
+                  <button class="util-btn hub-browse-btn" id="ch-open-picker">${cfg.browseButtonLabel || "BROWSE &#9662;"}</button>
+                </div>
+              </nav>`
+            : ""
+        }
+
+        <header class="masthead">
+          <div class="masthead-top">
+            <div class="marvel-stamp">
+              <span class="marvel-box" id="ch-badge"></span>
+              <span class="studios-text" id="ch-archive-label"></span>
+            </div>
+            <div class="hud-utility-bar">
+              <div class="theme-switcher" id="ch-theme-switcher" role="group" aria-label="Theme"></div>
+              <button class="util-btn sfx-btn" id="ch-btn-sfx" aria-pressed="false">SFX: OFF</button>
+              <div class="tva-status">
+                <span class="pulse-dot" aria-hidden="true"></span>
+                <span class="mono-label" id="ch-status-pill"></span>
+              </div>
+            </div>
+          </div>
+          <div class="title-lockup">
+            <p class="eyebrow" id="ch-eyebrow"></p>
+            <h1 class="main-title" id="ch-title"></h1>
+            <p class="subtitle" id="ch-subtitle"></p>
+          </div>
+        </header>
+
+        <section class="countdown-section" aria-label="Countdown">
+          <div class="countdown-hud" id="ch-countdown-hud">
+            <div class="hud-corner tl" aria-hidden="true"></div>
+            <div class="hud-corner tr" aria-hidden="true"></div>
+            <div class="hud-corner bl" aria-hidden="true"></div>
+            <div class="hud-corner br" aria-hidden="true"></div>
+            <div class="countdown-meta">
+              <div class="premiere-controls">
+                <select id="ch-preset-select" class="hud-select" aria-label="Target Date"></select>
+                <input type="datetime-local" id="ch-custom-dt" class="hud-datetime hidden" aria-label="Custom date and time" />
+              </div>
+              <span class="meta-tag emerald" id="ch-phase-tag"></span>
+            </div>
+            <div class="clock-grid" role="timer" aria-live="off">
+              <div class="time-unit"><div class="digit-card"><div class="digit-ring" aria-hidden="true"></div><span class="digit-value" id="cd-days">00</span></div><span class="unit-label">DAYS</span></div>
+              <div class="time-sep" aria-hidden="true">:</div>
+              <div class="time-unit"><div class="digit-card"><div class="digit-ring" aria-hidden="true"></div><span class="digit-value" id="cd-hours">00</span></div><span class="unit-label">HOURS</span></div>
+              <div class="time-sep" aria-hidden="true">:</div>
+              <div class="time-unit"><div class="digit-card"><div class="digit-ring" aria-hidden="true"></div><span class="digit-value" id="cd-minutes">00</span></div><span class="unit-label">MINUTES</span></div>
+              <div class="time-sep" aria-hidden="true">:</div>
+              <div class="time-unit"><div class="digit-card"><div class="digit-ring" aria-hidden="true"></div><span class="digit-value" id="cd-seconds">00</span></div><span class="unit-label">SECONDS</span></div>
+            </div>
+            <div class="incursion-meter">
+              <div class="meter-header"><span id="ch-meter-label">PROGRESSION</span><span class="mono-label" id="ch-meter-pct">0.00%</span></div>
+              <div class="meter-track"><div class="meter-fill" id="ch-meter-fill"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="carousel-section" aria-label="Dossiers">
+          <div class="carousel-toolbar">
+            <div class="filter-pills" id="ch-filter-pills" role="tablist"></div>
+            <div class="toolbar-right">
+              <input type="search" id="ch-search" class="search-input" placeholder="${cfg.searchPlaceholder || "Search... ( / )"}" aria-label="Search" />
+              <select id="ch-sector-select" class="hud-select compact" aria-label="Filter by zone"></select>
+              ${gateHtml}
+              <div class="view-toggle" role="group" aria-label="View mode">
+                <button class="util-btn active" id="ch-view-carousel">CAROUSEL</button>
+                <button class="util-btn" id="ch-view-timeline">TIMELINE</button>
+              </div>
+              <button class="util-btn" id="ch-btn-autoplay" aria-pressed="false">AUTO-PLAY</button>
+            </div>
+          </div>
+          <div class="sub-toolbar">
+            <div class="nav-hints">
+              <span class="hint-chip"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> Navigate</span>
+              <span class="hint-chip"><kbd>Enter</kbd> or click active card for details</span>
+              <span class="hint-chip"><kbd>/</kbd> Search</span>
+            </div>
+            <div class="active-counter mono-label" id="ch-counter">01 / 01</div>
+          </div>
+          <div class="empty-state hidden" id="ch-empty"><p>${cfg.emptyMessage || "NO MATCHING ENTRIES"}</p><button class="util-btn" id="ch-reset">RESET FILTERS</button></div>
+          <div class="carousel-stage" id="ch-stage" tabindex="0">
+            <button class="nav-arrow prev" id="ch-prev" aria-label="Previous"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
+            <div class="carousel-viewport" id="ch-viewport"><div class="carousel-track" id="ch-track"></div></div>
+            <button class="nav-arrow next" id="ch-next" aria-label="Next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg></button>
+          </div>
+          <div class="carousel-footer" id="ch-footer"><div class="dots-container" id="ch-dots" role="tablist"></div></div>
+          <div class="timeline-view hidden" id="ch-timeline"><div class="timeline-spine" aria-hidden="true"></div><div class="timeline-list" id="ch-timeline-list"></div></div>
+        </section>
+      </div>
+
+      ${
+        showHubBar
+          ? `<div class="modal-backdrop hidden" id="ch-picker-modal" role="dialog" aria-modal="true">
+              <div class="modal-card picker-modal-card">
+                <button class="modal-close" id="ch-picker-close" aria-label="Close">&times;</button>
+                <div class="picker-header">
+                  <div>
+                    <span class="card-type-pill">${cfg.directoryPill || "DIRECTORY"}</span>
+                    <h2 class="modal-title">${cfg.directoryTitle || "SELECT ARCHIVE"}</h2>
+                  </div>
+                  <div class="picker-filters">
+                    <input type="search" id="ch-picker-search" class="search-input" placeholder="Search..." />
+                    ${mediumHtml}
+                  </div>
+                </div>
+                <div class="show-grid" id="ch-picker-grid"></div>
+              </div>
+            </div>`
+          : ""
+      }
+
+      <div class="modal-backdrop hidden" id="ch-modal" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <button class="modal-close" id="ch-modal-close" aria-label="Close">&times;</button>
+          <div class="modal-hero">
+            <div class="card-fallback-art" aria-hidden="true"><div class="fallback-emblem" id="ch-m-emblem"></div></div>
+            <img class="modal-img" id="ch-m-img" alt="" />
+            <div class="card-media-scrim" aria-hidden="true"></div>
+            <div class="modal-hero-meta"><span class="card-type-pill" id="ch-m-cat"></span><span class="meta-badge" id="ch-m-date"></span></div>
+          </div>
+          <div class="modal-content">
+            <div class="modal-title-row">
+              <div><h2 class="modal-title" id="ch-m-title"></h2><p class="modal-subtitle" id="ch-m-sub"></p></div>
+              <div class="card-badges"><span class="meta-badge" id="ch-m-sector"></span><span class="meta-badge" id="ch-m-status"></span></div>
+            </div>
+            <p class="modal-briefing" id="ch-m-brief"></p>
+            <div class="modal-grid">
+              <div class="modal-panel"><span class="intel-label" id="ch-m-ilabel"></span><span class="intel-value" id="ch-m-ival"></span></div>
+              <div class="modal-panel"><span class="intel-label">${cfg.modalAppearancesLabel || "KEY REFERENCES"}</span><div class="chip-row" id="ch-m-chips"></div></div>
+            </div>
+            <div class="modal-connections-wrap"><span class="intel-label">${cfg.modalConnectionsLabel || "CONNECTED ENTRIES"}</span><div class="chip-row" id="ch-m-conns"></div></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function init(cfg) {
+    const root = document.getElementById(cfg.rootId || "clock-hub-root");
+    if (!root) return;
+    if (cfg.cardOpenHint) {
+      document.documentElement.style.setProperty("--card-open-hint", `"${cfg.cardOpenHint}"`);
+    }
+    buildShell(root, cfg);
+
+    let sfxEnabled = false;
+    let audioCtx = null;
+    function playTone(freq = 480, duration = 0.045, type = "sine", gainVal = 0.03) {
+      if (!sfxEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + duration);
+      } catch {}
+    }
+
+    const prefix = cfg.storagePrefix || "clockhub";
+    const $ = (id) => document.getElementById(id);
+
+    $("ch-btn-sfx").addEventListener("click", (e) => {
+      sfxEnabled = !sfxEnabled;
+      e.currentTarget.setAttribute("aria-pressed", String(sfxEnabled));
+      e.currentTarget.textContent = sfxEnabled ? "SFX: ON" : "SFX: OFF";
+      if (sfxEnabled) playTone(620, 0.06, "triangle", 0.04);
+    });
+
+    let activeItem = null;
+    let targetTime = Date.now();
+    let epochTime = Date.now();
+    let currentCategory = "all";
+    let currentSector = "all";
+    let gateValue = cfg.gateDefault || (cfg.gateMode === "signal" ? 1 : 99);
+    let searchQuery = "";
+    let viewMode = "carousel";
+    let filteredEntries = [];
+    let activeIndex = 0;
+    let autoplayTimer = null;
+    let stageHovered = false;
+    const prevValues = { days: "", hours: "", minutes: "", seconds: "" };
+
+    function pad2(n) { return String(n).padStart(2, "0"); }
+    function getEntries(item) { return item.dossiers || item.briefings || []; }
+    function getSector(entry) { return entry.era || entry.universe || entry.sector || ""; }
+    function getIcon(key) {
+      const icons = activeItem.icons || {};
+      return icons[key] || icons[Object.keys(icons)[0]] || "";
+    }
+    function isLocked(entry) {
+      if (cfg.gateMode === "spoiler") return (entry.minSeason || 1) > gateValue;
+      return false;
+    }
+
+    if (cfg.gateMode && cfg.gateMode !== "none" && $("ch-gate-select")) {
+      const gs = $("ch-gate-select");
+      (cfg.gateOptions || []).forEach((o) => {
+        const opt = document.createElement("option");
+        opt.value = String(o.value);
+        opt.textContent = o.label;
+        gs.appendChild(opt);
+      });
+      gs.value = String(gateValue);
+      gs.addEventListener("change", () => {
+        gateValue = Number(gs.value);
+        if (cfg.gateMode === "signal") applyFilters();
+        else renderCurrentView();
+      });
+    }
+
+    // Hub Switcher
+    let pickerMedium = "all";
+    let pickerQuery = "";
+    function renderQuickPills() {
+      const el = $("ch-quick-pills");
+      if (!el) return;
+      el.innerHTML = "";
+      (cfg.catalog || []).filter((c) => !c.isExternal).forEach((c) => {
+        const btn = document.createElement("button");
+        btn.className = `util-btn${activeItem && activeItem.id === c.id ? " active" : ""}`;
+        btn.textContent = c.title;
+        btn.addEventListener("click", () => {
+          if (!activeItem || activeItem.id !== c.id) { loadItem(c.id); playTone(620, 0.05, "triangle", 0.04); }
+        });
+        el.appendChild(btn);
+      });
+    }
+
+    function renderDirectory() {
+      const grid = $("ch-picker-grid");
+      if (!grid) return;
+      grid.innerHTML = "";
+      const q = pickerQuery.trim().toLowerCase();
+      const matches = (cfg.catalog || []).filter((c) => {
+        const mMed = pickerMedium === "all" || c.medium === pickerMedium;
+        const mQ = !q || c.title.toLowerCase().includes(q) || c.subtitle.toLowerCase().includes(q) || (c.tags || []).some((t) => t.toLowerCase().includes(q));
+        return mMed && mQ;
+      });
+      if (!matches.length) { grid.innerHTML = `<p class="mono-label">No matching entries.</p>`; return; }
+      matches.forEach((c) => {
+        const tile = document.createElement("button");
+        tile.className = `show-tile${activeItem && activeItem.id === c.id ? " is-current" : ""}`;
+        const label = c.isExternal ? "FILM // STANDALONE" : c.medium === "film" ? "FILM" : c.medium === "tv" ? "TV SERIES" : "NEWS DESK";
+        const cover = c.coverImage ? `<img src="${c.coverImage}" alt="${c.title}" loading="lazy" />` : `<div class="card-fallback-art"><span class="mono-label">${c.badge || c.title}</span></div>`;
+        tile.innerHTML = `<div class="show-tile-cover">${cover}<span class="show-tile-medium">${label}</span></div><div class="show-tile-body"><h3 class="show-tile-title">${c.title}</h3><p class="show-tile-desc">${c.subtitle}</p></div>`;
+        tile.addEventListener("click", () => {
+          if (c.isExternal && c.externalUrl) window.open(c.externalUrl, "_blank", "noopener,noreferrer");
+          else { loadItem(c.id); $("ch-picker-modal").classList.add("hidden"); playTone(680, 0.06, "triangle", 0.04); }
+        });
+        grid.appendChild(tile);
+      });
+    }
+
+    if (cfg.showHubBar !== false) {
+      $("ch-open-picker").addEventListener("click", () => { renderDirectory(); $("ch-picker-modal").classList.remove("hidden"); $("ch-picker-search").focus(); });
+      $("ch-picker-close").addEventListener("click", () => $("ch-picker-modal").classList.add("hidden"));
+      $("ch-picker-modal").addEventListener("click", (e) => { if (e.target === $("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden"); });
+      $("ch-picker-search").addEventListener("input", (e) => { pickerQuery = e.target.value; renderDirectory(); });
+      if ($("ch-medium-group")) {
+        Array.from($("ch-medium-group").children).forEach((b) => b.addEventListener("click", () => {
+          pickerMedium = b.dataset.medium;
+          Array.from($("ch-medium-group").children).forEach((x) => x.classList.toggle("active", x === b));
+          renderDirectory();
+        }));
+      }
+    }
+
+    function applyTheme(themeId) {
+      document.documentElement.setAttribute("data-theme", themeId);
+      if (activeItem) localStorage.setItem(`${prefix}_theme_${activeItem.id}`, themeId);
+      Array.from($("ch-theme-switcher").children).forEach((b) => b.classList.toggle("active", b.dataset.themeChoice === themeId));
+    }
+
+    function loadTargetTime() {
+      const mode = localStorage.getItem(`${prefix}_preset_${activeItem.id}`) || activeItem.defaultPreset;
+      const savedCustom = localStorage.getItem(`${prefix}_custom_${activeItem.id}`) || "2026-12-31T20:00";
+      const ps = $("ch-preset-select");
+      ps.value = ps.querySelector(`option[value="${mode}"]`) ? mode : activeItem.defaultPreset;
+      $("ch-custom-dt").value = savedCustom;
+      if (ps.value === "custom") {
+        $("ch-custom-dt").classList.remove("hidden");
+        targetTime = new Date(savedCustom).getTime() || Date.now();
+      } else {
+        $("ch-custom-dt").classList.add("hidden");
+        const p = activeItem.presets[ps.value];
+        targetTime = p ? new Date(p.iso).getTime() : Date.now();
+      }
+    }
+
+    function updateCountdown() {
+      if (!activeItem) return;
+      const now = Date.now();
+      const diff = Math.max(0, targetTime - now);
+      const vals = {
+        days: pad2(Math.floor(diff / 86400000)),
+        hours: pad2(Math.floor((diff / 3600000) % 24)),
+        minutes: pad2(Math.floor((diff / 60000) % 60)),
+        seconds: pad2(Math.floor((diff / 1000) % 60)),
+      };
+      ["days", "hours", "minutes", "seconds"].forEach((k) => {
+        if (prevValues[k] !== vals[k]) {
+          prevValues[k] = vals[k];
+          const el = $(`cd-${k}`);
+          el.textContent = vals[k];
+          const card = el.closest(".digit-card");
+          if (card) { card.classList.remove("tick"); void card.offsetWidth; card.classList.add("tick"); setTimeout(() => card.classList.remove("tick"), 240); }
+        }
+      });
+      const days = Number(vals.days);
+      const pl = activeItem.phaseLabels || {};
+      if (diff === 0) { $("ch-phase-tag").textContent = pl.arrived || "ARRIVED"; $("ch-countdown-hud").classList.add("arrived"); }
+      else if (days <= 3) { $("ch-phase-tag").textContent = pl.imminent || "IMMINENT"; $("ch-countdown-hud").classList.remove("arrived"); }
+      else { $("ch-phase-tag").textContent = pl.default || "APPROACHING"; $("ch-countdown-hud").classList.remove("arrived"); }
+
+      const span = Math.max(1, targetTime - epochTime);
+      const pct = (Math.min(span, Math.max(0, now - epochTime)) / span) * 100;
+      $("ch-meter-fill").style.width = `${pct.toFixed(2)}%`;
+      $("ch-meter-pct").textContent = `${pct.toFixed(2)}%`;
+    }
+
+    $("ch-preset-select").addEventListener("change", (e) => {
+      localStorage.setItem(`${prefix}_preset_${activeItem.id}`, e.target.value);
+      loadTargetTime(); updateCountdown();
+    });
+    $("ch-custom-dt").addEventListener("change", (e) => {
+      if (e.target.value) { localStorage.setItem(`${prefix}_custom_${activeItem.id}`, e.target.value); loadTargetTime(); updateCountdown(); }
+    });
+    setInterval(updateCountdown, 1000);
+
+    function initFilters() {
+      const fp = $("ch-filter-pills");
+      fp.innerHTML = "";
+      const entries = getEntries(activeItem);
+      activeItem.categories.forEach((cat) => {
+        const count = cat.id === "all" ? entries.length : entries.filter((d) => d.type === cat.id).length;
+        const btn = document.createElement("button");
+        btn.className = `filter-btn${cat.id === currentCategory ? " active" : ""}`;
+        btn.dataset.filter = cat.id;
+        btn.innerHTML = `${cat.label} <span class="count-badge">${count}</span>`;
+        btn.addEventListener("click", () => {
+          currentCategory = cat.id;
+          Array.from(fp.children).forEach((b) => b.classList.toggle("active", b === btn));
+          applyFilters(); playTone(540, 0.04);
+        });
+        fp.appendChild(btn);
+      });
+      const sf = $("ch-sector-select");
+      sf.innerHTML = `<option value="all">${cfg.sectorLabel || "ALL ZONES"}</option>`;
+      Array.from(new Set(entries.map(getSector).filter(Boolean))).forEach((s) => {
+        const opt = document.createElement("option"); opt.value = s; opt.textContent = s; sf.appendChild(opt);
+      });
+    }
+
+    function applyFilters() {
+      const q = searchQuery.trim().toLowerCase();
+      filteredEntries = getEntries(activeItem).filter((d) => {
+        const mCat = currentCategory === "all" || d.type === currentCategory;
+        const mSec = currentSector === "all" || getSector(d) === currentSector;
+        const mSig = cfg.gateMode === "signal" ? (d.signalLevel || 1) >= gateValue : true;
+        const mQ = !q || d.title.toLowerCase().includes(q) || d.subtitle.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q) || getSector(d).toLowerCase().includes(q);
+        return mCat && mSec && mSig && mQ;
+      });
+      activeIndex = 0;
+      renderCurrentView();
+    }
+
+    function resetFilters() {
+      currentCategory = "all"; currentSector = "all"; searchQuery = "";
+      $("ch-sector-select").value = "all"; $("ch-search").value = "";
+      if (cfg.gateMode === "signal" && $("ch-gate-select")) { gateValue = 1; $("ch-gate-select").value = "1"; }
+      Array.from($("ch-filter-pills").children).forEach((b) => b.classList.toggle("active", b.dataset.filter === "all"));
+      applyFilters();
+    }
+
+    $("ch-sector-select").addEventListener("change", (e) => { currentSector = e.target.value; applyFilters(); });
+    $("ch-search").addEventListener("input", (e) => { searchQuery = e.target.value; applyFilters(); });
+    $("ch-reset").addEventListener("click", resetFilters);
+
+    function renderCurrentView() {
+      const empty = filteredEntries.length === 0;
+      $("ch-empty").classList.toggle("hidden", !empty);
+      if (empty) { $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.add("hidden"); $("ch-counter").textContent = "00 / 00"; return; }
+      if (viewMode === "carousel") {
+        $("ch-stage").classList.remove("hidden"); $("ch-footer").classList.remove("hidden"); $("ch-timeline").classList.add("hidden");
+        renderCarousel();
+      } else {
+        $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.remove("hidden");
+        renderTimeline();
+      }
+    }
+
+    function renderCarousel() {
+      const track = $("ch-track"); const dots = $("ch-dots");
+      track.innerHTML = ""; dots.innerHTML = "";
+      filteredEntries.forEach((d, idx) => {
+        const svg = getIcon(d.iconKey);
+        const locked = isLocked(d);
+        const card = document.createElement("article");
+        card.className = `dossier-card${locked ? " is-spoiled" : ""}`;
+        card.dataset.accent = d.accent;
+        card.setAttribute("tabindex", "0");
+        const lockHtml = locked ? `<div class="spoiler-lock"><span>[REDACTED // SEASON ${d.minSeason} SPOILER]</span><small>Raise Spoiler Guard to unlock</small></div>` : "";
+        const imgHtml = d.image ? `<img class="card-promo-img" src="${d.image}" alt="${d.title}" loading="lazy" onerror="this.style.display='none'" />` : "";
+        card.innerHTML = `
+          ${lockHtml}
+          <div class="card-media">
+            <div class="card-fallback-art" aria-hidden="true"><div class="fallback-emblem">${svg}</div></div>
+            ${imgHtml}
+            <div class="card-media-scrim" aria-hidden="true"></div>
+            <span class="card-type-pill">${d.categoryLabel}</span>
+            <div class="card-emblem" aria-hidden="true">${svg}</div>
+          </div>
+          <div class="card-body">
+            <div><h2 class="card-title">${d.title}</h2><p class="card-subtitle">${d.subtitle}</p></div>
+            <div class="card-badges"><span class="meta-badge">${getSector(d)}</span><span class="meta-badge">${d.status}</span></div>
+            <p class="card-summary">${d.summary}</p>
+            <div class="card-intel"><span class="intel-label">${d.intelLabel}</span><span class="intel-value">${d.intelValue}</span></div>
+          </div>`;
+        card.addEventListener("click", () => { if (idx === activeIndex && !locked) openModal(d); else setActiveIndex(idx); });
+        track.appendChild(card);
+        const dot = document.createElement("button"); dot.className = "dot-btn"; dot.setAttribute("aria-label", `Focus ${d.title}`);
+        dot.addEventListener("click", () => setActiveIndex(idx));
+        dots.appendChild(dot);
+      });
+      setActiveIndex(Math.min(activeIndex, Math.max(0, filteredEntries.length - 1)), false);
+    }
+
+    function renderTimeline() {
+      const list = $("ch-timeline-list");
+      list.innerHTML = "";
+      const sorted = [...filteredEntries].sort((a, b) => a.chronologyOrder - b.chronologyOrder);
+      $("ch-counter").textContent = `${pad2(sorted.length)} ENTRIES`;
+      sorted.forEach((d) => {
+        const svg = getIcon(d.iconKey);
+        const locked = isLocked(d);
+        const row = document.createElement("div"); row.className = "timeline-item"; row.dataset.accent = d.accent;
+        const imgHtml = d.image && !locked ? `<img src="${d.image}" alt="${d.title}" loading="lazy" onerror="this.style.display='none'" />` : "";
+        row.innerHTML = `
+          <div class="timeline-node" aria-hidden="true"></div>
+          <article class="timeline-card" tabindex="0">
+            <div class="timeline-thumb"><div class="card-fallback-art" aria-hidden="true"><div class="fallback-emblem">${svg}</div></div>${imgHtml}</div>
+            <div class="timeline-info">
+              <span class="timeline-date-tag">${d.timelineDate} // ${d.categoryLabel}</span>
+              <h3 class="card-title">${locked ? "[REDACTED SPOILER]" : d.title}</h3>
+              <p class="card-subtitle">${locked ? `Requires Season ${d.minSeason}+` : d.subtitle}</p>
+              <p class="card-summary">${locked ? "Adjust Spoiler Guard above to view." : d.summary}</p>
+            </div>
+          </article>`;
+        row.querySelector(".timeline-card").addEventListener("click", () => { if (!locked) openModal(d); });
+        list.appendChild(row);
+      });
+    }
+
+    function centerActive(animate = true) {
+      const track = $("ch-track"); const vp = $("ch-viewport");
+      if (!track.children.length) return;
+      const card = track.children[activeIndex];
+      const offset = vp.clientWidth / 2 - (card.offsetLeft + card.offsetWidth / 2);
+      if (!animate) { track.style.transition = "none"; track.style.transform = `translateX(${offset}px)`; void track.offsetWidth; track.style.transition = ""; }
+      else track.style.transform = `translateX(${offset}px)`;
+    }
+
+    function setActiveIndex(idx, animate = true) {
+      const total = filteredEntries.length; if (!total) return;
+      activeIndex = ((idx % total) + total) % total;
+      Array.from($("ch-track").children).forEach((c, i) => c.classList.toggle("is-active", i === activeIndex));
+      Array.from($("ch-dots").children).forEach((d, i) => d.classList.toggle("active", i === activeIndex));
+      $("ch-counter").textContent = `${pad2(activeIndex + 1)} / ${pad2(total)}`;
+      centerActive(animate);
+      if (animate) playTone(430, 0.035, "sine", 0.025);
+    }
+
+    function openModal(d) {
+      $("ch-m-emblem").innerHTML = getIcon(d.iconKey);
+      const mImg = $("ch-m-img");
+      if (d.image) { mImg.src = d.image; mImg.alt = d.title; mImg.style.display = "block"; mImg.onerror = () => { mImg.style.display = "none"; }; }
+      else mImg.style.display = "none";
+      $("ch-m-cat").textContent = d.categoryLabel; $("ch-m-date").textContent = d.timelineDate;
+      $("ch-m-title").textContent = d.title; $("ch-m-sub").textContent = d.subtitle;
+      $("ch-m-sector").textContent = getSector(d); $("ch-m-status").textContent = d.status;
+      $("ch-m-brief").textContent = d.briefing || d.summary;
+      $("ch-m-ilabel").textContent = d.intelLabel; $("ch-m-ival").textContent = d.intelValue;
+
+      const chips = $("ch-m-chips"); chips.innerHTML = "";
+      (d.appearances || []).forEach((ch) => { const s = document.createElement("span"); s.className = "chapter-chip"; s.textContent = ch; chips.appendChild(s); });
+      (d.sources || []).forEach((src) => { const a = document.createElement("a"); a.className = "source-chip"; a.href = src.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = `${src.label} ↗`; chips.appendChild(a); });
+
+      const conns = $("ch-m-conns"); conns.innerHTML = "";
+      (d.connections || []).forEach((cid) => {
+        const target = getEntries(activeItem).find((x) => x.id === cid);
+        if (!target || isLocked(target)) return;
+        const btn = document.createElement("button"); btn.className = "connection-chip"; btn.textContent = `${target.title} →`;
+        btn.addEventListener("click", () => {
+          $("ch-modal").classList.add("hidden");
+          let ti = filteredEntries.findIndex((x) => x.id === cid);
+          if (ti === -1) { resetFilters(); ti = filteredEntries.findIndex((x) => x.id === cid); }
+          if (ti !== -1) { if (viewMode !== "carousel") $("ch-view-carousel").click(); setActiveIndex(ti); }
+        });
+        conns.appendChild(btn);
+      });
+      $("ch-modal").classList.remove("hidden");
+      playTone(720, 0.06, "triangle", 0.04);
+    }
+
+    $("ch-modal-close").addEventListener("click", () => $("ch-modal").classList.add("hidden"));
+    $("ch-modal").addEventListener("click", (e) => { if (e.target === $("ch-modal")) $("ch-modal").classList.add("hidden"); });
+    $("ch-prev").addEventListener("click", () => setActiveIndex(activeIndex - 1));
+    $("ch-next").addEventListener("click", () => setActiveIndex(activeIndex + 1));
+    $("ch-view-carousel").addEventListener("click", () => { viewMode = "carousel"; $("ch-view-carousel").classList.add("active"); $("ch-view-timeline").classList.remove("active"); renderCurrentView(); });
+    $("ch-view-timeline").addEventListener("click", () => { viewMode = "timeline"; $("ch-view-timeline").classList.add("active"); $("ch-view-carousel").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
+    $("ch-btn-autoplay").addEventListener("click", () => {
+      const on = $("ch-btn-autoplay").getAttribute("aria-pressed") === "true";
+      if (on) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); }
+      else { if (viewMode !== "carousel") $("ch-view-carousel").click(); $("ch-btn-autoplay").setAttribute("aria-pressed", "true"); autoplayTimer = setInterval(() => { if (!stageHovered && $("ch-modal").classList.contains("hidden") && viewMode === "carousel") setActiveIndex(activeIndex + 1); }, 4500); }
+    });
+    $("ch-stage").addEventListener("mouseenter", () => (stageHovered = true));
+    $("ch-stage").addEventListener("mouseleave", () => (stageHovered = false));
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { $("ch-modal").classList.add("hidden"); if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden"); return; }
+      if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+      if (e.key === "/") { e.preventDefault(); $("ch-search").focus(); return; }
+      if (!$("ch-modal").classList.contains("hidden") || ($("ch-picker-modal") && !$("ch-picker-modal").classList.contains("hidden")) || viewMode !== "carousel" || !filteredEntries.length) return;
+      if (e.key === "ArrowRight") { e.preventDefault(); setActiveIndex(activeIndex + 1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); setActiveIndex(activeIndex - 1); }
+      else if (e.key === "Home") { e.preventDefault(); setActiveIndex(0); }
+      else if (e.key === "End") { e.preventDefault(); setActiveIndex(filteredEntries.length - 1); }
+      else if (e.key === "Enter") { e.preventDefault(); const d = filteredEntries[activeIndex]; if (!isLocked(d)) openModal(d); }
+    });
+
+    let wheelLock = false;
+    $("ch-viewport").addEventListener("wheel", (e) => {
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (Math.abs(d) < 12) return; e.preventDefault(); if (wheelLock) return;
+      wheelLock = true; setActiveIndex(activeIndex + (d > 0 ? 1 : -1));
+      setTimeout(() => { wheelLock = false; }, 220);
+    }, { passive: false });
+
+    let dragX = null;
+    $("ch-viewport").addEventListener("pointerdown", (e) => { if (e.button === 0) dragX = e.clientX; });
+    window.addEventListener("pointerup", (e) => { if (dragX === null) return; const dx = e.clientX - dragX; dragX = null; if (Math.abs(dx) > 48) setActiveIndex(activeIndex + (dx < 0 ? 1 : -1)); });
+    window.addEventListener("resize", () => { if (viewMode === "carousel") centerActive(false); });
+
+    const canvas = $("cosmos-canvas"); const ctx = canvas.getContext("2d"); let particles = [];
+    function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    function initParticles() {
+      const palette = (activeItem && activeItem.particleColors) || ["#00e676", "#ed1d24", "#f5c451"];
+      const count = Math.min(85, Math.floor((window.innerWidth * window.innerHeight) / 18000));
+      particles = Array.from({ length: count }, () => ({
+        x: Math.random() * canvas.width, y: Math.random() * canvas.height, r: Math.random() * 1.8 + 0.5,
+        vx: (Math.random() - 0.5) * 0.28, vy: (Math.random() - 0.5) * 0.28,
+        alpha: Math.random() * 0.45 + 0.15, color: palette[Math.floor(Math.random() * palette.length)],
+      }));
+    }
+    function animateCanvas() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const p of particles) {
+        p.x += p.vx; p.y += p.vy;
+        if (p.x < 0) p.x = canvas.width; if (p.x > canvas.width) p.x = 0;
+        if (p.y < 0) p.y = canvas.height; if (p.y > canvas.height) p.y = 0;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = p.color; ctx.globalAlpha = p.alpha; ctx.fill();
+      }
+      ctx.globalAlpha = 1; requestAnimationFrame(animateCanvas);
+    }
+    resizeCanvas(); animateCanvas();
+    window.addEventListener("resize", () => { resizeCanvas(); initParticles(); });
+
+    function loadItem(itemId) {
+      const item = cfg.items[itemId] || cfg.items[cfg.defaultItem] || Object.values(cfg.items)[0];
+      activeItem = item;
+      localStorage.setItem(`${prefix}_active`, item.id);
+      if (cfg.queryParam) {
+        try { const u = new URL(window.location.href); u.searchParams.set(cfg.queryParam, item.id); window.history.replaceState(null, "", u.toString()); } catch {}
+      }
+      document.title = cfg.titleTemplate ? cfg.titleTemplate.replace("{title}", item.title) : item.title;
+      $("ch-badge").textContent = item.badge || "";
+      $("ch-archive-label").textContent = item.archiveLabel || "";
+      $("ch-status-pill").textContent = item.statusPill || "";
+      $("ch-eyebrow").textContent = item.eyebrow || "";
+      $("ch-title").innerHTML = `<span class="title-left">${item.titleLeft || item.title}</span><span class="title-right">${item.titleRight || ""}</span>`;
+      $("ch-subtitle").textContent = item.subtitle || "";
+      $("ch-meter-label").textContent = item.meterLabel || "PROGRESSION";
+
+      const ts = $("ch-theme-switcher"); ts.innerHTML = "";
+      (item.themes || []).forEach((t) => {
+        const btn = document.createElement("button"); btn.className = "util-btn"; btn.dataset.themeChoice = t.id; btn.textContent = t.label;
+        btn.addEventListener("click", () => { applyTheme(t.id); playTone(540, 0.05); });
+        ts.appendChild(btn);
+      });
+      applyTheme(localStorage.getItem(`${prefix}_theme_${item.id}`) || item.defaultTheme || "");
+
+      epochTime = new Date(item.epochIso).getTime();
+      const ps = $("ch-preset-select"); ps.innerHTML = "";
+      Object.entries(item.presets || {}).forEach(([k, v]) => { const o = document.createElement("option"); o.value = k; o.textContent = v.label; ps.appendChild(o); });
+      const co = document.createElement("option"); co.value = "custom"; co.textContent = cfg.customLabel || "CUSTOM TARGET"; ps.appendChild(co);
+      loadTargetTime(); updateCountdown();
+
+      currentCategory = "all"; currentSector = "all"; searchQuery = ""; $("ch-search").value = "";
+      initFilters(); renderQuickPills(); applyFilters(); initParticles();
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const initial = (cfg.queryParam && params.get(cfg.queryParam)) || localStorage.getItem(`${prefix}_active`) || cfg.defaultItem;
+    loadItem(initial);
+  }
+
+  window.ClockHub = { init };
+})();
