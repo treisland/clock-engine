@@ -71,10 +71,17 @@
               <div class="premiere-controls">
                 <select id="ch-preset-select" class="hud-select" aria-label="Target Date"></select>
                 <input type="datetime-local" id="ch-custom-dt" class="hud-datetime hidden" aria-label="Custom date and time" />
+                <select id="ch-tz-select" class="hud-select" aria-label="Display Timezone">
+                  <option value="local">TZ: LOCAL</option>
+                  <option value="America/New_York">TZ: ET</option>
+                  <option value="America/Los_Angeles">TZ: PT</option>
+                  <option value="UTC">TZ: UTC</option>
+                </select>
                 <button class="util-btn cal-btn" id="ch-btn-cal" title="Download .ics calendar reminder">+ CALENDAR</button>
               </div>
               <span class="meta-tag emerald" id="ch-phase-tag"></span>
             </div>
+            <div class="tz-readout" id="ch-tz-readout"></div>
             <div class="clock-grid" role="timer" aria-live="off">
               <div class="time-unit"><div class="digit-card"><div class="digit-ring" aria-hidden="true"></div><span class="digit-value" id="cd-days">00</span></div><span class="unit-label">DAYS</span></div>
               <div class="time-sep" aria-hidden="true">:</div>
@@ -88,6 +95,7 @@
               <div class="meter-header"><span id="ch-meter-label">PROGRESSION</span><span class="mono-label" id="ch-meter-pct">0.00%</span></div>
               <div class="meter-track"><div class="meter-fill" id="ch-meter-fill"></div></div>
             </div>
+            <div class="secondary-clocks" id="ch-secondary-clocks"></div>
           </div>
         </section>
 
@@ -110,6 +118,7 @@
               <span class="hint-chip"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> Navigate</span>
               <span class="hint-chip"><kbd>Enter</kbd> or click active card for details</span>
               <span class="hint-chip"><kbd>/</kbd> Search</span>
+              <button class="util-btn shortcut-btn" id="ch-btn-shortcuts" title="Keyboard shortcuts (?)">? SHORTCUTS</button>
             </div>
             <div class="active-counter mono-label" id="ch-counter">01 / 01</div>
           </div>
@@ -172,6 +181,23 @@
               </div>
               <button class="util-btn" id="ch-m-share">COPY SHARE LINK</button>
             </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-backdrop hidden" id="ch-shortcuts-modal" role="dialog" aria-modal="true">
+        <div class="modal-card shortcuts-modal-card">
+          <button class="modal-close" id="ch-shortcuts-close" aria-label="Close">&times;</button>
+          <div>
+            <span class="card-type-pill">KEYBOARD CONTROLS</span>
+            <h2 class="modal-title">HUD SHORTCUTS</h2>
+          </div>
+          <div class="shortcuts-list">
+            <div class="shortcut-row"><span>Previous / Next Card</span><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd></span></div>
+            <div class="shortcut-row"><span>First / Last Card</span><span><kbd>Home</kbd> <kbd>End</kbd></span></div>
+            <div class="shortcut-row"><span>Open Active Card Briefing</span><span><kbd>Enter</kbd></span></div>
+            <div class="shortcut-row"><span>Focus Search Bar</span><span><kbd>/</kbd></span></div>
+            <div class="shortcut-row"><span>Toggle This Overlay</span><span><kbd>?</kbd></span></div>
+            <div class="shortcut-row"><span>Close Modal / Directory</span><span><kbd>Esc</kbd></span></div>
           </div>
         </div>
       </div>
@@ -331,6 +357,54 @@
       Array.from($("ch-theme-switcher").children).forEach((b) => b.classList.toggle("active", b.dataset.themeChoice === themeId));
     }
 
+    function updateTzReadout() {
+      const tz = $("ch-tz-select").value;
+      const dt = new Date(targetTime);
+      try {
+        const opts = {
+          weekday: "short", month: "short", day: "numeric", year: "numeric",
+          hour: "2-digit", minute: "2-digit", timeZoneName: "short",
+        };
+        if (tz !== "local") opts.timeZone = tz;
+        $("ch-tz-readout").textContent = `TARGET TIME: ${new Intl.DateTimeFormat(undefined, opts).format(dt)}`;
+      } catch {
+        $("ch-tz-readout").textContent = `TARGET TIME: ${dt.toLocaleString()}`;
+      }
+    }
+
+    function renderSecondaryClocks() {
+      const wrap = $("ch-secondary-clocks");
+      if (!wrap || !activeItem) return;
+      wrap.innerHTML = "";
+      const currentKey = $("ch-preset-select").value;
+      const now = Date.now();
+      Object.entries(activeItem.presets || {}).forEach(([k, v]) => {
+        if (k === currentKey) return;
+        const diff = Math.max(0, new Date(v.iso).getTime() - now);
+        const d = Math.floor(diff / 86400000);
+        const h = Math.floor((diff / 3600000) % 24);
+        const shortLabel = v.label.split("//")[0].trim();
+        const btn = document.createElement("button");
+        btn.className = "secondary-pill";
+        btn.textContent = `${shortLabel}: ${d}D ${pad2(h)}H`;
+        btn.title = `Switch main clock to ${v.label}`;
+        btn.addEventListener("click", () => {
+          $("ch-preset-select").value = k;
+          localStorage.setItem(`${prefix}_preset_${activeItem.id}`, k);
+          loadTargetTime(); updateCountdown();
+          playTone(580, 0.05);
+        });
+        wrap.appendChild(btn);
+      });
+    }
+
+    const savedTz = localStorage.getItem(`${prefix}_tz`) || "local";
+    if ($("ch-tz-select").querySelector(`option[value="${savedTz}"]`)) $("ch-tz-select").value = savedTz;
+    $("ch-tz-select").addEventListener("change", (e) => {
+      localStorage.setItem(`${prefix}_tz`, e.target.value);
+      updateTzReadout();
+    });
+
     function loadTargetTime() {
       const mode = localStorage.getItem(`${prefix}_preset_${activeItem.id}`) || activeItem.defaultPreset;
       const savedCustom = localStorage.getItem(`${prefix}_custom_${activeItem.id}`) || "2026-12-31T20:00";
@@ -345,6 +419,8 @@
         const p = activeItem.presets[ps.value];
         targetTime = p ? new Date(p.iso).getTime() : Date.now();
       }
+      updateTzReadout();
+      renderSecondaryClocks();
     }
 
     function updateCountdown() {
@@ -507,9 +583,14 @@
             <p class="card-summary">${d.summary}</p>
             <div class="card-intel"><span class="intel-label">${d.intelLabel}</span><span class="intel-value">${d.intelValue}</span></div>
           </div>`;
-        card.addEventListener("click", () => { if (idx === activeIndex && !locked) openModal(d); else setActiveIndex(idx); });
+        card.addEventListener("click", () => {
+          if (didDragMove) return;
+          if (idx === activeIndex && !locked) openModal(d); else setActiveIndex(idx);
+        });
         track.appendChild(card);
-        const dot = document.createElement("button"); dot.className = "dot-btn"; dot.setAttribute("aria-label", `Focus ${d.title}`);
+        const dot = document.createElement("button"); dot.className = "dot-btn";
+        dot.setAttribute("aria-label", `Focus ${d.title}`);
+        dot.setAttribute("data-tooltip", `${d.title} // ${d.status}`);
         dot.addEventListener("click", () => setActiveIndex(idx));
         dots.appendChild(dot);
       });
@@ -636,11 +717,16 @@
     $("ch-stage").addEventListener("mouseenter", () => (stageHovered = true));
     $("ch-stage").addEventListener("mouseleave", () => (stageHovered = false));
 
+    $("ch-btn-shortcuts").addEventListener("click", () => $("ch-shortcuts-modal").classList.toggle("hidden"));
+    $("ch-shortcuts-close").addEventListener("click", () => $("ch-shortcuts-modal").classList.add("hidden"));
+    $("ch-shortcuts-modal").addEventListener("click", (e) => { if (e.target === $("ch-shortcuts-modal")) $("ch-shortcuts-modal").classList.add("hidden"); });
+
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { $("ch-modal").classList.add("hidden"); if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden"); return; }
+      if (e.key === "Escape") { $("ch-modal").classList.add("hidden"); if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden"); $("ch-shortcuts-modal").classList.add("hidden"); return; }
       if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+      if (e.key === "?") { e.preventDefault(); $("ch-shortcuts-modal").classList.toggle("hidden"); return; }
       if (e.key === "/") { e.preventDefault(); $("ch-search").focus(); return; }
-      if (!$("ch-modal").classList.contains("hidden") || ($("ch-picker-modal") && !$("ch-picker-modal").classList.contains("hidden")) || viewMode !== "carousel" || !filteredEntries.length) return;
+      if (!$("ch-modal").classList.contains("hidden") || ($("ch-picker-modal") && !$("ch-picker-modal").classList.contains("hidden")) || !$("ch-shortcuts-modal").classList.contains("hidden") || viewMode !== "carousel" || !filteredEntries.length) return;
       if (e.key === "ArrowRight") { e.preventDefault(); setActiveIndex(activeIndex + 1); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); setActiveIndex(activeIndex - 1); }
       else if (e.key === "Home") { e.preventDefault(); setActiveIndex(0); }
@@ -657,8 +743,34 @@
     }, { passive: false });
 
     let dragX = null;
-    $("ch-viewport").addEventListener("pointerdown", (e) => { if (e.button === 0) dragX = e.clientX; });
-    window.addEventListener("pointerup", (e) => { if (dragX === null) return; const dx = e.clientX - dragX; dragX = null; if (Math.abs(dx) > 48) setActiveIndex(activeIndex + (dx < 0 ? 1 : -1)); });
+    let dragBaseOffset = 0;
+    let didDragMove = false;
+    $("ch-viewport").addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || !$("ch-track").children.length) return;
+      dragX = e.clientX;
+      didDragMove = false;
+      const card = $("ch-track").children[activeIndex];
+      dragBaseOffset = $("ch-viewport").clientWidth / 2 - (card.offsetLeft + card.offsetWidth / 2);
+      $("ch-viewport").classList.add("is-dragging");
+      $("ch-track").style.transition = "none";
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (dragX === null) return;
+      const dx = e.clientX - dragX;
+      if (Math.abs(dx) > 6) didDragMove = true;
+      if (didDragMove) $("ch-track").style.transform = `translateX(${dragBaseOffset + dx}px)`;
+    });
+    function finishDrag(e) {
+      if (dragX === null) return;
+      const dx = e.clientX - dragX;
+      dragX = null;
+      $("ch-viewport").classList.remove("is-dragging");
+      $("ch-track").style.transition = "";
+      if (Math.abs(dx) > 48) setActiveIndex(activeIndex + (dx < 0 ? 1 : -1));
+      else centerActive(true);
+    }
+    window.addEventListener("pointerup", finishDrag);
+    window.addEventListener("pointercancel", finishDrag);
     window.addEventListener("resize", () => { if (viewMode === "carousel") centerActive(false); });
 
     const canvas = $("cosmos-canvas"); const ctx = canvas.getContext("2d"); let particles = [];
