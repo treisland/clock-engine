@@ -744,11 +744,13 @@
       list.innerHTML = "";
       const sorted = [...filteredEntries].sort((a, b) => a.chronologyOrder - b.chronologyOrder);
       $("ch-counter").textContent = `${pad2(sorted.length)} ENTRIES`;
-      sorted.forEach((d) => {
+      sorted.forEach((raw) => {
+        const d = resolveEntry(raw);
         const svg = getIcon(d.iconKey);
         const locked = isLocked(d);
         const row = document.createElement("div"); row.className = "timeline-item"; row.dataset.accent = d.accent;
-        const imgHtml = d.image && !locked ? `<img src="${d.image}" alt="${d.title}" loading="lazy" onerror="this.style.display='none'" />` : "";
+        const imgPosStyle = d.imagePos ? ` style="object-position:${d.imagePos}"` : ` style="object-position:center top"`;
+        const imgHtml = d.image && !locked ? `<img src="${d.image}" alt="${d.title}" loading="lazy"${imgPosStyle} onerror="this.style.display='none'" />` : "";
         row.innerHTML = `
           <div class="timeline-node" aria-hidden="true"></div>
           <article class="timeline-card" tabindex="0">
@@ -760,7 +762,7 @@
               <p class="card-summary">${locked ? "Adjust Spoiler Guard above to view." : d.summary}</p>
             </div>
           </article>`;
-        row.querySelector(".timeline-card").addEventListener("click", () => { if (!locked) openModal(d); });
+        row.querySelector(".timeline-card").addEventListener("click", () => { if (!locked) openModal(raw); });
         list.appendChild(row);
       });
     }
@@ -777,11 +779,11 @@
       $("ch-counter").textContent = `${pad2(entries.length)} NODES`;
 
       const width = Math.max(760, canvasEl.clientWidth || 960);
-      const cols = Math.max(3, Math.min(4, Math.floor(width / 235)));
+      const cols = Math.max(3, Math.min(4, Math.floor(width / 245)));
       const cellW = width / cols;
-      const cellH = 175;
+      const cellH = 224;
       const rows = Math.ceil(entries.length / cols);
-      const totalH = Math.max(460, rows * cellH + 60);
+      const totalH = Math.max(520, rows * cellH + 80);
       canvasEl.style.height = `${totalH}px`;
       svgEl.setAttribute("viewBox", `0 0 ${width} ${totalH}`);
 
@@ -791,9 +793,9 @@
       entries.forEach((d, idx) => {
         const col = idx % cols;
         const row = Math.floor(idx / cols);
-        const staggerY = (col % 2 === 1) ? 24 : 0;
+        const staggerY = (col % 2 === 1) ? 26 : 0;
         const x = col * cellW + cellW / 2;
-        const y = row * cellH + 92 + staggerY;
+        const y = row * cellH + 115 + staggerY;
         posMap[d.id] = { x, y };
 
         const locked = isLocked(d);
@@ -876,9 +878,9 @@
       function drawStrings() {
         edgeList.forEach(({ a, b, line }) => {
           line.setAttribute("x1", posMap[a].x);
-          line.setAttribute("y1", posMap[a].y - 34);
+          line.setAttribute("y1", posMap[a].y - 52);
           line.setAttribute("x2", posMap[b].x);
-          line.setAttribute("y2", posMap[b].y - 34);
+          line.setAttribute("y2", posMap[b].y - 52);
         });
       }
 
@@ -945,7 +947,7 @@
           mv.querySelectorAll(".variant-btn").forEach((vb) => {
             vb.addEventListener("click", () => {
               selectedVariants[raw.id] = vb.dataset.variant;
-              if (viewMode === "carousel") renderCarousel();
+              renderCurrentView();
               openModal(raw);
             });
           });
@@ -955,9 +957,25 @@
         }
       }
       $("ch-m-emblem").innerHTML = getIcon(d.iconKey);
+      const modalCardEl = $("ch-modal").querySelector(".modal-card");
       const mImg = $("ch-m-img");
-      if (d.image) { mImg.src = d.image; mImg.alt = d.title; mImg.style.objectPosition = d.imagePos || "center 20%"; mImg.style.display = "block"; mImg.onerror = () => { mImg.style.display = "none"; }; }
-      else mImg.style.display = "none";
+      function syncModalOrientation() {
+        if (!modalCardEl) return;
+        const isPortrait = mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92;
+        modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
+      }
+      if (d.image) {
+        mImg.onload = syncModalOrientation;
+        mImg.src = d.image;
+        mImg.alt = d.title;
+        mImg.style.objectPosition = d.imagePos || "center top";
+        mImg.style.display = "block";
+        mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); };
+        if (mImg.complete && mImg.naturalWidth) syncModalOrientation();
+      } else {
+        mImg.style.display = "none";
+        if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal");
+      }
       $("ch-m-cat").textContent = d.categoryLabel; $("ch-m-date").textContent = d.timelineDate;
       $("ch-m-title").textContent = d.title; $("ch-m-sub").textContent = d.subtitle;
       $("ch-m-sector").textContent = getSector(d); $("ch-m-status").textContent = d.status;
