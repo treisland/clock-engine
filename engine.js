@@ -113,6 +113,7 @@
               <div class="view-toggle" role="group" aria-label="View mode">
                 <button class="util-btn active" id="ch-view-carousel">CAROUSEL</button>
                 <button class="util-btn" id="ch-view-timeline">TIMELINE</button>
+                <button class="util-btn" id="ch-view-board">BOARD</button>
               </div>
               <button class="util-btn" id="ch-btn-pinned" aria-pressed="false" title="Show pinned entries">&#9733; PINNED <span class="count-badge" id="ch-pinned-count">0</span></button>
               <button class="util-btn" id="ch-btn-autoplay" aria-pressed="false">AUTO-PLAY</button>
@@ -135,6 +136,13 @@
           </div>
           <div class="carousel-footer" id="ch-footer"><div class="dots-container" id="ch-dots" role="tablist"></div></div>
           <div class="timeline-view hidden" id="ch-timeline"><div class="timeline-spine" aria-hidden="true"></div><div class="timeline-list" id="ch-timeline-list"></div></div>
+          <div class="board-view hidden" id="ch-board" aria-label="Conspiracy Board">
+            <div class="board-toolbar-hint mono-label">CONSPIRACY BOARD // HOVER TO TRACE CONNECTIONS &middot; DRAG NODES &middot; CLICK TO OPEN</div>
+            <div class="board-canvas" id="ch-board-canvas">
+              <svg class="board-strings" id="ch-board-strings" aria-hidden="true"></svg>
+              <div class="board-nodes" id="ch-board-nodes"></div>
+            </div>
+          </div>
         </section>
       </div>
 
@@ -653,13 +661,16 @@
     function renderCurrentView() {
       const empty = filteredEntries.length === 0;
       $("ch-empty").classList.toggle("hidden", !empty);
-      if (empty) { $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.add("hidden"); $("ch-counter").textContent = "00 / 00"; return; }
+      if (empty) { $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.add("hidden"); $("ch-board").classList.add("hidden"); $("ch-counter").textContent = "00 / 00"; return; }
       if (viewMode === "carousel") {
-        $("ch-stage").classList.remove("hidden"); $("ch-footer").classList.remove("hidden"); $("ch-timeline").classList.add("hidden");
+        $("ch-stage").classList.remove("hidden"); $("ch-footer").classList.remove("hidden"); $("ch-timeline").classList.add("hidden"); $("ch-board").classList.add("hidden");
         renderCarousel();
-      } else {
-        $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.remove("hidden");
+      } else if (viewMode === "timeline") {
+        $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.remove("hidden"); $("ch-board").classList.add("hidden");
         renderTimeline();
+      } else {
+        $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.add("hidden"); $("ch-board").classList.remove("hidden");
+        renderBoard();
       }
     }
 
@@ -752,6 +763,147 @@
         row.querySelector(".timeline-card").addEventListener("click", () => { if (!locked) openModal(d); });
         list.appendChild(row);
       });
+    }
+
+    function renderBoard() {
+      const canvasEl = $("ch-board-canvas");
+      const svgEl = $("ch-board-strings");
+      const nodesEl = $("ch-board-nodes");
+      if (!canvasEl || !svgEl || !nodesEl) return;
+      nodesEl.innerHTML = "";
+      svgEl.innerHTML = "";
+
+      const entries = filteredEntries.map(resolveEntry);
+      $("ch-counter").textContent = `${pad2(entries.length)} NODES`;
+
+      const width = Math.max(760, canvasEl.clientWidth || 960);
+      const cols = Math.max(3, Math.min(4, Math.floor(width / 235)));
+      const cellW = width / cols;
+      const cellH = 175;
+      const rows = Math.ceil(entries.length / cols);
+      const totalH = Math.max(460, rows * cellH + 60);
+      canvasEl.style.height = `${totalH}px`;
+      svgEl.setAttribute("viewBox", `0 0 ${width} ${totalH}`);
+
+      const posMap = {};
+      const nodeEls = {};
+
+      entries.forEach((d, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const staggerY = (col % 2 === 1) ? 24 : 0;
+        const x = col * cellW + cellW / 2;
+        const y = row * cellH + 92 + staggerY;
+        posMap[d.id] = { x, y };
+
+        const locked = isLocked(d);
+        const node = document.createElement("div");
+        node.className = `board-node${locked ? " is-spoiled" : ""}`;
+        node.dataset.id = d.id;
+        node.dataset.accent = d.accent;
+        node.style.left = `${x}px`;
+        node.style.top = `${y}px`;
+        node.setAttribute("tabindex", "0");
+
+        const thumbHtml = d.image && !locked
+          ? `<img src="${d.image}" alt="${d.title}" style="object-position:${d.imagePos || "center 20%"}" loading="lazy" onerror="this.style.display='none'" />`
+          : `<div class="board-node-icon">${getIcon(d.iconKey)}</div>`;
+
+        node.innerHTML = `
+          <div class="board-pin" aria-hidden="true"></div>
+          <div class="board-node-thumb">${thumbHtml}</div>
+          <div class="board-node-meta">
+            <span class="board-node-title">${locked ? "[REDACTED]" : d.title}</span>
+            <span class="board-node-sub">${locked ? `Season ${d.minSeason}+` : d.categoryLabel}</span>
+          </div>
+        `;
+
+        let nodeMoved = false;
+        node.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0) return;
+          e.stopPropagation();
+          nodeMoved = false;
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const origX = posMap[d.id].x;
+          const origY = posMap[d.id].y;
+
+          function onMove(ev) {
+            const dx = ev.clientX - startX;
+            const dy = ev.clientY - startY;
+            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) nodeMoved = true;
+            posMap[d.id].x = Math.max(95, Math.min(width - 95, origX + dx));
+            posMap[d.id].y = Math.max(65, Math.min(totalH - 65, origY + dy));
+            node.style.left = `${posMap[d.id].x}px`;
+            node.style.top = `${posMap[d.id].y}px`;
+            drawStrings();
+          }
+          function onUp() {
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+          }
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+        });
+
+        node.addEventListener("click", () => {
+          if (!nodeMoved && !locked) openModal(filteredEntries[idx]);
+        });
+        node.addEventListener("mouseenter", () => highlightNode(d.id, true));
+        node.addEventListener("mouseleave", () => highlightNode(d.id, false));
+
+        nodeEls[d.id] = node;
+        nodesEl.appendChild(node);
+      });
+
+      const edgeList = [];
+      const seenPairs = new Set();
+      entries.forEach((d) => {
+        (d.connections || []).forEach((cid) => {
+          if (!posMap[cid]) return;
+          const pairKey = [d.id, cid].sort().join("::");
+          if (seenPairs.has(pairKey)) return;
+          seenPairs.add(pairKey);
+          const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          line.setAttribute("class", "board-string-line");
+          line.dataset.a = d.id;
+          line.dataset.b = cid;
+          svgEl.appendChild(line);
+          edgeList.push({ a: d.id, b: cid, line });
+        });
+      });
+
+      function drawStrings() {
+        edgeList.forEach(({ a, b, line }) => {
+          line.setAttribute("x1", posMap[a].x);
+          line.setAttribute("y1", posMap[a].y - 34);
+          line.setAttribute("x2", posMap[b].x);
+          line.setAttribute("y2", posMap[b].y - 34);
+        });
+      }
+
+      function highlightNode(id, active) {
+        if (!active) {
+          Object.values(nodeEls).forEach((el) => el.classList.remove("is-dimmed", "is-linked"));
+          edgeList.forEach(({ line }) => line.classList.remove("is-active", "is-dimmed"));
+          return;
+        }
+        const linked = new Set([id]);
+        edgeList.forEach(({ a, b, line }) => {
+          if (a === id || b === id) {
+            linked.add(a); linked.add(b);
+            line.classList.add("is-active");
+          } else {
+            line.classList.add("is-dimmed");
+          }
+        });
+        Object.entries(nodeEls).forEach(([nid, el]) => {
+          if (linked.has(nid)) el.classList.add("is-linked");
+          else el.classList.add("is-dimmed");
+        });
+      }
+
+      drawStrings();
     }
 
     function centerActive(animate = true) {
@@ -863,8 +1015,9 @@
     $("ch-modal").addEventListener("click", (e) => { if (e.target === $("ch-modal")) $("ch-modal").classList.add("hidden"); });
     $("ch-prev").addEventListener("click", () => setActiveIndex(activeIndex - 1));
     $("ch-next").addEventListener("click", () => setActiveIndex(activeIndex + 1));
-    $("ch-view-carousel").addEventListener("click", () => { viewMode = "carousel"; $("ch-view-carousel").classList.add("active"); $("ch-view-timeline").classList.remove("active"); renderCurrentView(); });
-    $("ch-view-timeline").addEventListener("click", () => { viewMode = "timeline"; $("ch-view-timeline").classList.add("active"); $("ch-view-carousel").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
+    $("ch-view-carousel").addEventListener("click", () => { viewMode = "carousel"; $("ch-view-carousel").classList.add("active"); $("ch-view-timeline").classList.remove("active"); $("ch-view-board").classList.remove("active"); renderCurrentView(); });
+    $("ch-view-timeline").addEventListener("click", () => { viewMode = "timeline"; $("ch-view-timeline").classList.add("active"); $("ch-view-carousel").classList.remove("active"); $("ch-view-board").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
+    $("ch-view-board").addEventListener("click", () => { viewMode = "board"; $("ch-view-board").classList.add("active"); $("ch-view-carousel").classList.remove("active"); $("ch-view-timeline").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
     $("ch-btn-autoplay").addEventListener("click", () => {
       const on = $("ch-btn-autoplay").getAttribute("aria-pressed") === "true";
       if (on) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); }
