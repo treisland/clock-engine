@@ -1560,7 +1560,7 @@
           <h3 class="spotlight-title">${esc(featured.title)}</h3>
           <p class="spotlight-desc">${esc(featured.subtitle)}</p>
           <div class="spotlight-actions">
-            <button type="button" class="btn-primary spotlight-open">OPEN DOSSIER</button>
+            <button type="button" class="util-btn show-tile-open spotlight-open">OPEN DOSSIER</button>
             ${trailer ? `<button type="button" class="util-btn spotlight-trailer">&#9654; WATCH TRAILER</button>` : ""}
             <button type="button" class="util-btn spotlight-share">SHARE LINK</button>
           </div>
@@ -1590,8 +1590,10 @@
       body.innerHTML = "";
       const q = pickerQuery.trim().toLowerCase();
       const isHubHomeBody = body === $("ch-home-body");
-      const folders = Array.isArray(cfg.folders) ? cfg.folders : [];
-      const customWatchlists = getCustomWatchlists();
+      const folders = Array.isArray(cfg.folders)
+        ? [...cfg.folders].sort((a, b) => String(a.label || a.id).localeCompare(String(b.label || b.id)))
+        : [];
+      const customWatchlists = [...getCustomWatchlists()].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
       const activeWl = activeCustomWatchlistId
         ? customWatchlists.find((w) => w.id === activeCustomWatchlistId) || null
         : null;
