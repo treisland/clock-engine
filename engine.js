@@ -2105,6 +2105,7 @@
       }
       renderDirectory();
       renderAbout();
+      window.scrollTo(0, 0);
     }
 
     function renderAbout() {
@@ -5004,6 +5005,7 @@
     function loadItem(itemId, preserveCardParam = false, pushHistory = false) {
       exitHubHome();
       closeModal(true);
+      window.scrollTo(0, 0);
       const item = cfg.items[itemId] || cfg.items[cfg.defaultItem] || Object.values(cfg.items)[0];
       activeItem = item;
       localStorage.setItem(`${prefix}_active`, item.id);
