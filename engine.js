@@ -2754,7 +2754,7 @@
       if (!canvasEl || !pos) return;
       const viewW = canvasEl.clientWidth || 960;
       const viewH = canvasEl.clientHeight || 520;
-      const targetScale = Math.min(BOARD_MAX_SCALE, 1.55);
+      const targetScale = Math.min(BOARD_MAX_SCALE, 1.8);
       boardScale = targetScale;
       boardPanX = viewW / 2 - pos.x * targetScale;
       boardPanY = viewH / 2 - pos.y * targetScale;
