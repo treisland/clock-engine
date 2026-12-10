@@ -36,6 +36,7 @@
                   <button class="util-btn hidden" id="ch-hub-back-btn" title="Back to Hub Home">&#8592; HUB</button>
                   <button class="util-btn hidden" id="ch-open-trailer" title="Watch Trailer">&#9654; TRAILER</button>
                   <button class="util-btn hidden" id="ch-share-show" title="Copy shareable link to this show/film">SHARE LINK</button>
+                  ${cfg.about ? `<button class="util-btn" id="ch-open-about" title="About this archive">${cfg.about.navLabel || "ABOUT"}</button>` : ""}
                   <button class="util-btn hub-browse-btn" id="ch-open-picker">${cfg.browseButtonLabel || "BROWSE &#9662;"}</button>
                 </div>
               </nav>
@@ -69,6 +70,7 @@
                 </div>
                 <div class="picker-spotlight hidden" id="ch-home-spotlight"></div>
                 <div class="picker-body" id="ch-home-body"></div>
+                <section class="hub-about hidden" id="ch-hub-about" aria-label="About"></section>
               </section>`
             : ""
         }
@@ -240,6 +242,13 @@
             <span class="mono-label theater-hint">Playback blocked or unavailable in embed?</span>
             <a class="util-btn theater-fallback-btn" id="ch-theater-fallback" href="#" target="_blank" rel="noopener noreferrer">OPEN ON YOUTUBE &#8599;</a>
           </div>
+        </div>
+      </div>
+
+      <div class="modal-backdrop hidden" id="ch-about-modal" role="dialog" aria-modal="true" aria-label="About this archive">
+        <div class="modal-card about-modal-card">
+          <button class="modal-close" id="ch-about-close" aria-label="Close">&times;</button>
+          <div class="about-modal-body" id="ch-about-modal-body"></div>
         </div>
       </div>
 
@@ -818,6 +827,65 @@
       }
       renderNextUpStrip();
       renderDirectory();
+      renderAbout();
+    }
+
+    function renderAbout() {
+      const about = cfg.about;
+      const box = $("ch-hub-about");
+      const modalBody = $("ch-about-modal-body");
+      if (!about) {
+        if (box) box.classList.add("hidden");
+        return;
+      }
+
+      if (box) {
+        const highlights = (about.highlights || [])
+          .map((h) => `<div class="hub-about-chip"><span class="hub-about-chip-title">${h.title}</span><span class="hub-about-chip-desc">${h.text}</span></div>`)
+          .join("");
+        box.classList.remove("hidden");
+        box.innerHTML = `
+          <div class="hub-about-head">
+            <div>
+              <span class="card-type-pill">${about.pill || "ABOUT"}</span>
+              <h2 class="hub-about-title">${about.title || "ABOUT THIS HUB"}</h2>
+            </div>
+            ${about.sections && about.sections.length ? `<button type="button" class="util-btn hub-about-more" id="ch-about-more">${about.moreLabel || "READ FULL BRIEFING &#8594;"}</button>` : ""}
+          </div>
+          <p class="hub-about-desc">${about.description || ""}</p>
+          ${highlights ? `<div class="hub-about-grid">${highlights}</div>` : ""}
+        `;
+        const moreBtn = $("ch-about-more");
+        if (moreBtn) moreBtn.addEventListener("click", openAbout);
+      }
+
+      if (modalBody) {
+        const sectionsHtml = (about.sections || [])
+          .map(
+            (s) => `<div class="about-section">
+              <h3 class="about-section-title">${s.title}</h3>
+              <p class="about-section-body">${s.body}</p>
+            </div>`
+          )
+          .join("");
+        modalBody.innerHTML = `
+          <div class="about-modal-head">
+            <span class="card-type-pill">${about.pill || "ABOUT"}</span>
+            <h2 class="modal-title">${about.modalTitle || about.title || "ABOUT THIS HUB"}</h2>
+            <p class="about-modal-lead">${about.description || ""}</p>
+          </div>
+          <div class="about-sections-grid">${sectionsHtml}</div>
+        `;
+      }
+    }
+
+    function openAbout() {
+      renderAbout();
+      const modal = $("ch-about-modal");
+      if (modal) {
+        modal.classList.remove("hidden");
+        playTone(560, 0.05, "triangle", 0.03);
+      }
     }
 
     function exitHubHome() {
@@ -829,7 +897,15 @@
       if ($("ch-share-show")) $("ch-share-show").classList.remove("hidden");
     }
 
+    if ($("ch-about-close")) $("ch-about-close").addEventListener("click", () => $("ch-about-modal").classList.add("hidden"));
+    if ($("ch-about-modal")) {
+      $("ch-about-modal").addEventListener("click", (e) => {
+        if (e.target === $("ch-about-modal")) $("ch-about-modal").classList.add("hidden");
+      });
+    }
+
     if (cfg.showHubBar !== false) {
+      if ($("ch-open-about")) $("ch-open-about").addEventListener("click", openAbout);
       if ($("ch-hub-home-btn")) {
         $("ch-hub-home-btn").addEventListener("click", () => {
           if (!hubHomeActive) { enterHubHome(true); playTone(520, 0.05, "triangle", 0.04); }
@@ -1792,9 +1868,11 @@
         const hadOverlay =
           modalVisible ||
           ($("ch-picker-modal") && !$("ch-picker-modal").classList.contains("hidden")) ||
+          ($("ch-about-modal") && !$("ch-about-modal").classList.contains("hidden")) ||
           !$("ch-shortcuts-modal").classList.contains("hidden");
         if (modalVisible) closeModal(false);
         if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
+        if ($("ch-about-modal")) $("ch-about-modal").classList.add("hidden");
         $("ch-shortcuts-modal").classList.add("hidden");
         if (!hadOverlay && boardFullscreen) setBoardFullscreen(false);
         return;
