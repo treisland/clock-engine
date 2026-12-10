@@ -144,7 +144,7 @@
           <div class="timeline-view hidden" id="ch-timeline"><div class="timeline-spine" aria-hidden="true"></div><div class="timeline-list" id="ch-timeline-list"></div></div>
           <div class="board-view hidden" id="ch-board" aria-label="Conspiracy Board">
             <div class="board-toolbar">
-              <div class="board-toolbar-hint mono-label">CONSPIRACY BOARD // DRAG CANVAS TO PAN &middot; SCROLL TO ZOOM &middot; DRAG NODES TO MOVE &middot; DBL-CLICK OR V / O TO OPEN</div>
+              <div class="board-toolbar-hint mono-label">CONSPIRACY BOARD // PAN &amp; ZOOM &middot; F FOCUS CARD &middot; DBL-CLICK OR V / O TO OPEN &middot; M FULL SCREEN</div>
               <div class="board-toolbar-actions">
                 <div class="board-zoom-controls" role="group" aria-label="Board zoom controls">
                   <button class="util-btn board-zoom-btn" id="ch-board-zoom-out" title="Zoom Out (-)" aria-label="Zoom Out">&minus;</button>
@@ -231,6 +231,9 @@
             <div class="shortcut-row"><span>Previous / Next Card</span><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd></span></div>
             <div class="shortcut-row"><span>First / Last Card</span><span><kbd>Home</kbd> <kbd>End</kbd></span></div>
             <div class="shortcut-row"><span>Open / View Active Dossier</span><span><kbd>Enter</kbd> <kbd>V</kbd> <kbd>O</kbd></span></div>
+            <div class="shortcut-row"><span>Board: Focus / Unfocus Card</span><span><kbd>F</kbd></span></div>
+            <div class="shortcut-row"><span>Board: Zoom In / Out / Fit All</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
+            <div class="shortcut-row"><span>Board: Toggle Full Screen</span><span><kbd>M</kbd></span></div>
             <div class="shortcut-row"><span>Focus Search Bar</span><span><kbd>/</kbd></span></div>
             <div class="shortcut-row"><span>Toggle This Overlay</span><span><kbd>?</kbd></span></div>
             <div class="shortcut-row"><span>Close Modal / Directory</span><span><kbd>Esc</kbd></span></div>
@@ -311,6 +314,7 @@
     let boardPanX = 0;
     let boardPanY = 0;
     let boardPosMap = {};
+    let focusedBoardNodeId = null;
     const selectedVariants = {};
     const prevValues = { days: "", hours: "", minutes: "", seconds: "" };
 
@@ -839,18 +843,22 @@
       const activeId = modalOpen && modalEntry ? modalEntry.id : null;
       nodesEl.querySelectorAll(".board-node").forEach((n) => {
         n.classList.toggle("is-selected", Boolean(activeId && n.dataset.id === activeId));
+        n.classList.toggle("is-focused", Boolean(focusedBoardNodeId && n.dataset.id === focusedBoardNodeId));
       });
     }
 
-    function applyBoardTransform(animate = false) {
+    function applyBoardTransform(animate = false, durationMs = 220) {
       const canvasEl = $("ch-board-canvas");
       const surfaceEl = $("ch-board-surface");
       const pctEl = $("ch-board-zoom-pct");
       if (!canvasEl || !surfaceEl) return;
       if (animate && !reducedMotion) {
-        surfaceEl.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+        const ease = `${durationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+        surfaceEl.style.transition = `transform ${ease}`;
+        canvasEl.style.transition = `background-position ${ease}, background-size ${ease}`;
       } else {
         surfaceEl.style.transition = "none";
+        canvasEl.style.transition = "none";
       }
       surfaceEl.style.transform = `translate(${boardPanX}px, ${boardPanY}px) scale(${boardScale})`;
       const gridStep = Math.max(8, 22 * boardScale);
@@ -869,15 +877,18 @@
       const wy = (my - boardPanY) / boardScale;
       const nextScale = Math.max(BOARD_MIN_SCALE, Math.min(BOARD_MAX_SCALE, boardScale * factor));
       if (Math.abs(nextScale - boardScale) < 0.0005) return;
+      focusedBoardNodeId = null;
       boardPanX = mx - wx * nextScale;
       boardPanY = my - wy * nextScale;
       boardScale = nextScale;
       applyBoardTransform(animate);
+      syncSelectedBoardNode();
     }
 
-    function resetBoardView(animate = true) {
+    function resetBoardView(animate = true, durationMs = 260) {
       const canvasEl = $("ch-board-canvas");
       if (!canvasEl) return;
+      focusedBoardNodeId = null;
       const coords = Object.values(boardPosMap);
       const viewW = canvasEl.clientWidth || 960;
       const viewH = canvasEl.clientHeight || 520;
@@ -885,7 +896,8 @@
         boardScale = 1;
         boardPanX = 0;
         boardPanY = 0;
-        applyBoardTransform(animate);
+        applyBoardTransform(animate, durationMs);
+        syncSelectedBoardNode();
         return;
       }
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -905,7 +917,34 @@
       boardScale = fitScale;
       boardPanX = (viewW - contentW * fitScale) / 2 - minX * fitScale;
       boardPanY = (viewH - contentH * fitScale) / 2 - minY * fitScale;
-      applyBoardTransform(animate);
+      applyBoardTransform(animate, durationMs);
+      syncSelectedBoardNode();
+    }
+
+    function focusBoardNode(nodeId, animate = true) {
+      const canvasEl = $("ch-board-canvas");
+      const pos = boardPosMap[nodeId];
+      if (!canvasEl || !pos) return;
+      const viewW = canvasEl.clientWidth || 960;
+      const viewH = canvasEl.clientHeight || 520;
+      const targetScale = Math.min(BOARD_MAX_SCALE, 1.55);
+      boardScale = targetScale;
+      boardPanX = viewW / 2 - pos.x * targetScale;
+      boardPanY = viewH / 2 - pos.y * targetScale;
+      focusedBoardNodeId = nodeId;
+      applyBoardTransform(animate, 340);
+      syncSelectedBoardNode();
+    }
+
+    function toggleFocusBoardNode(nodeId) {
+      if (!nodeId || !boardPosMap[nodeId]) return;
+      if (focusedBoardNodeId === nodeId && boardScale >= 1.25) {
+        resetBoardView(true, 340);
+        playTone(460, 0.045, "sine", 0.025);
+      } else {
+        focusBoardNode(nodeId, true);
+        playTone(620, 0.045, "sine", 0.025);
+      }
     }
 
     function renderBoard() {
@@ -1172,6 +1211,9 @@
             if (viewMode === "board") {
               activeIndex = ti;
               openModal(filteredEntries[ti]);
+              if (focusedBoardNodeId !== null || boardScale > 1.05) {
+                focusBoardNode(filteredEntries[ti].id, true);
+              }
             } else {
               closeModal();
               if (viewMode !== "carousel") $("ch-view-carousel").click();
@@ -1305,6 +1347,10 @@
         boardCanvasEl.classList.add("is-panning");
 
         function onPanMove(ev) {
+          if (focusedBoardNodeId !== null) {
+            focusedBoardNodeId = null;
+            syncSelectedBoardNode();
+          }
           boardPanX = origPanX + (ev.clientX - startX);
           boardPanY = origPanY + (ev.clientY - startY);
           applyBoardTransform(false);
@@ -1357,13 +1403,36 @@
       const shortcutsOpen = !$("ch-shortcuts-modal").classList.contains("hidden");
       if (pickerOpen || shortcutsOpen || !filteredEntries.length) return;
 
+      const lowerKey = e.key.toLowerCase();
       if (viewMode === "board") {
         if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomBoardAt(1.22, undefined, undefined, true); return; }
         if (e.key === "-") { e.preventDefault(); zoomBoardAt(1 / 1.22, undefined, undefined, true); return; }
         if (e.key === "0") { e.preventDefault(); resetBoardView(true); return; }
+        if (lowerKey === "m" && window.innerWidth >= 900) {
+          e.preventDefault();
+          setBoardFullscreen(!boardFullscreen);
+          playTone(boardFullscreen ? 660 : 480, 0.05, "triangle", 0.04);
+          return;
+        }
+        if (lowerKey === "f") {
+          e.preventDefault();
+          const modalEl = $("ch-modal");
+          const drawerOpen = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
+          let targetIdx = hoveredBoardIdx;
+          if (targetIdx === null && drawerOpen && modalEntry) {
+            const mi = filteredEntries.findIndex((x) => x.id === modalEntry.id);
+            if (mi !== -1) targetIdx = mi;
+          }
+          if (targetIdx === null) targetIdx = Math.min(activeIndex, filteredEntries.length - 1);
+          const raw = filteredEntries[targetIdx];
+          if (raw) {
+            activeIndex = targetIdx;
+            toggleFocusBoardNode(raw.id);
+          }
+          return;
+        }
       }
 
-      const lowerKey = e.key.toLowerCase();
       if (lowerKey === "v" || lowerKey === "o") {
         if (viewMode === "board") {
           const targetIdx = hoveredBoardIdx !== null ? hoveredBoardIdx : Math.min(activeIndex, filteredEntries.length - 1);
