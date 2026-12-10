@@ -421,7 +421,7 @@
             <div class="shortcut-row"><span>Previous / Next Card</span><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd></span></div>
             <div class="shortcut-row"><span>First / Last Card</span><span><kbd>Home</kbd> <kbd>End</kbd></span></div>
             <div class="shortcut-row"><span>Open / View Active Dossier</span><span><kbd>Enter</kbd> <kbd>V</kbd> <kbd>O</kbd></span></div>
-            <div class="shortcut-row"><span>Toggle Lens Intel (Dossier Open)</span><span><kbd>L</kbd></span></div>
+            <div class="shortcut-row"><span>Toggle Lens Intel (Dossier Open)</span><span><kbd>Enter</kbd> <kbd>L</kbd></span></div>
             <div class="shortcut-row"><span>Board: Focus / Unfocus Card</span><span><kbd>F</kbd></span></div>
             <div class="shortcut-row"><span>Board: Zoom In / Out / Fit All</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
             <div class="shortcut-row"><span>Board: Toggle Full Screen</span><span><kbd>M</kbd></span></div>
@@ -4101,7 +4101,9 @@
       if (modalVisible) {
         if (e.key === "ArrowRight") { e.preventDefault(); stepModal(1); return; }
         if (e.key === "ArrowLeft") { e.preventDefault(); stepModal(-1); return; }
-        if (e.key.toLowerCase() === "l" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const isLensKey = e.key.toLowerCase() === "l" || e.key === "Enter";
+        const insideModalControl = e.key === "Enter" && e.target && modalEl.contains(e.target) && e.target.closest("button, a, input, select, textarea, [role='button']");
+        if (isLensKey && !insideModalControl && !e.metaKey && !e.ctrlKey && !e.altKey) {
           const lensBtn = $("ch-m-lens");
           if (lensBtn && !lensBtn.classList.contains("hidden")) {
             e.preventDefault();
