@@ -45,6 +45,7 @@
                   <button class="util-btn hidden" id="ch-hub-back-btn" title="Back to Hub Home">&#8592; HUB</button>
                   <button class="util-btn hidden" id="ch-open-trailer" title="Watch Trailer">&#9654; TRAILER</button>
                   <button class="util-btn hidden" id="ch-btn-credits" title="View Cast &amp; Crew">CAST &amp; CREW</button>
+                  <button class="util-btn hidden" id="ch-btn-watchlist" title="Manage Watchlists">+ WATCHLIST</button>
                   <button class="util-btn hidden" id="ch-share-show" title="Copy shareable link to this show/film">SHARE LINK</button>
                   ${cfg.about ? `<button class="util-btn" id="ch-open-about" title="About this archive">${cfg.about.navLabel || "ABOUT"}</button>` : ""}
                   ${
@@ -320,6 +321,21 @@
         </div>
       </div>
 
+      <div class="modal-backdrop hidden watchlist-backdrop" id="ch-watchlist-modal" role="dialog" aria-modal="true" aria-label="Manage Watchlists">
+        <div class="modal-card watchlist-modal-card">
+          <button class="modal-close" id="ch-watchlist-close" aria-label="Close">&times;</button>
+          <div class="watchlist-modal-head">
+            <span class="card-type-pill">CUSTOM WATCHLISTS</span>
+            <h2 class="modal-title" id="ch-watchlist-modal-title">MANAGE WATCHLISTS</h2>
+          </div>
+          <div class="watchlist-modal-list" id="ch-watchlist-modal-list"></div>
+          <div class="watchlist-modal-create">
+            <input type="text" id="ch-wl-modal-input" class="search-input" placeholder="New watchlist name..." maxlength="48" />
+            <button type="button" class="util-btn" id="ch-wl-modal-create">+ CREATE</button>
+          </div>
+        </div>
+      </div>
+
       <div class="modal-backdrop hidden" id="ch-modal" role="dialog" aria-modal="true">
         <div class="modal-stage-wrap" id="ch-modal-stage">
           <div class="modal-card">
@@ -432,6 +448,7 @@
         </div>
       </div>
       <div class="hud-toast" id="ch-toast" role="status" aria-live="polite"></div>
+      <button type="button" class="back-to-top-btn" id="ch-back-to-top" aria-label="Back to top">&#8593; TOP</button>
     `;
   }
 
@@ -663,6 +680,140 @@
       saveWatchlistSet(set);
       renderDirectory();
       playTone(set.has(showId) ? 660 : 480, 0.045, "triangle", 0.03);
+    }
+
+    // Phase 7: Custom User Watchlists
+    let activeCustomWatchlistId = null;
+    let watchlistCreateOpen = false;
+    let watchlistModalShowId = null;
+
+    function getCustomWatchlists() {
+      try {
+        const raw = localStorage.getItem(`${prefix}:watchlists`);
+        const arr = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(arr)) return [];
+        return arr
+          .filter((w) => w && typeof w === "object" && w.id && w.name)
+          .map((w) => ({
+            id: String(w.id),
+            name: String(w.name),
+            items: Array.isArray(w.items) ? Array.from(new Set(w.items.map(String))) : [],
+          }));
+      } catch {
+        return [];
+      }
+    }
+
+    function saveCustomWatchlists(lists) {
+      try {
+        localStorage.setItem(`${prefix}:watchlists`, JSON.stringify(lists));
+      } catch {}
+    }
+
+    function isShowInAnyCustomWatchlist(showId) {
+      if (!showId) return false;
+      return getCustomWatchlists().some((w) => w.items.includes(showId));
+    }
+
+    function updateHeaderWatchlistBtn(showId) {
+      const btn = $("ch-btn-watchlist");
+      if (!btn) return;
+      const inList = isShowInAnyCustomWatchlist(showId);
+      btn.classList.toggle("is-in-list", inList);
+      btn.textContent = inList ? "★ IN LIST" : "+ WATCHLIST";
+    }
+
+    function createCustomWatchlist(name, initialShowId = null) {
+      const trimmed = String(name || "").trim();
+      if (!trimmed) return null;
+      const lists = getCustomWatchlists();
+      const id = `wl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const entry = {
+        id,
+        name: trimmed,
+        items: initialShowId ? [initialShowId] : [],
+      };
+      lists.push(entry);
+      saveCustomWatchlists(lists);
+      return entry;
+    }
+
+    function deleteCustomWatchlist(watchlistId) {
+      const lists = getCustomWatchlists().filter((w) => w.id !== watchlistId);
+      saveCustomWatchlists(lists);
+      if (activeCustomWatchlistId === watchlistId) activeCustomWatchlistId = null;
+      if (activeItem) updateHeaderWatchlistBtn(activeItem.id);
+      renderDirectory();
+      playTone(460, 0.045, "triangle", 0.03);
+    }
+
+    function toggleShowInCustomWatchlist(watchlistId, showId) {
+      const lists = getCustomWatchlists();
+      const target = lists.find((w) => w.id === watchlistId);
+      if (!target) return false;
+      const idx = target.items.indexOf(showId);
+      let added = false;
+      if (idx === -1) {
+        target.items.push(showId);
+        added = true;
+      } else {
+        target.items.splice(idx, 1);
+      }
+      saveCustomWatchlists(lists);
+      if (activeItem && activeItem.id === showId) updateHeaderWatchlistBtn(showId);
+      renderDirectory();
+      playTone(added ? 660 : 480, 0.045, "triangle", 0.03);
+      return added;
+    }
+
+    function renderWatchlistModalList() {
+      const listEl = $("ch-watchlist-modal-list");
+      if (!listEl || !watchlistModalShowId) return;
+      const lists = getCustomWatchlists();
+      listEl.innerHTML = "";
+      if (!lists.length) {
+        const empty = document.createElement("p");
+        empty.className = "mono-label watchlist-modal-empty";
+        empty.textContent = "No custom watchlists yet. Create one below.";
+        listEl.appendChild(empty);
+        return;
+      }
+      lists.forEach((wl) => {
+        const checked = wl.items.includes(watchlistModalShowId);
+        const row = document.createElement("label");
+        row.className = `watchlist-check-row${checked ? " is-checked" : ""}`;
+        row.innerHTML = `
+          <input type="checkbox" class="watchlist-check-input"${checked ? " checked" : ""} />
+          <span class="watchlist-check-name">${esc(wl.name)}</span>
+          <span class="mono-label watchlist-check-count">${wl.items.length}</span>
+        `;
+        const cb = row.querySelector("input");
+        cb.addEventListener("change", () => {
+          toggleShowInCustomWatchlist(wl.id, watchlistModalShowId);
+          renderWatchlistModalList();
+        });
+        listEl.appendChild(row);
+      });
+    }
+
+    function openWatchlistModal(showId) {
+      const modal = $("ch-watchlist-modal");
+      if (!modal || !showId) return;
+      watchlistModalShowId = showId;
+      const showsMap = getAllShowsMap();
+      const catEntry = (cfg.catalog || []).find((c) => c.id === showId);
+      const title = (showsMap[showId] && showsMap[showId].title) || (catEntry && catEntry.title) || showId;
+      if ($("ch-watchlist-modal-title")) $("ch-watchlist-modal-title").textContent = title;
+      if ($("ch-wl-modal-input")) $("ch-wl-modal-input").value = "";
+      renderWatchlistModalList();
+      modal.classList.remove("hidden");
+      playTone(580, 0.05, "triangle", 0.03);
+    }
+
+    function closeWatchlistModal() {
+      const modal = $("ch-watchlist-modal");
+      if (modal) modal.classList.add("hidden");
+      watchlistModalShowId = null;
     }
 
     // Recent dossiers (Continue Briefing)
@@ -1201,6 +1352,16 @@
     let pickerStatus = "all";
     let pickerSort = "default";
     let pickerQuery = "";
+    let activeDirFolder = "all";
+    let folderShelfView = false;
+    const collapsedFolderShelves = new Set();
+
+    function itemMatchesFolder(c, folder) {
+      if (!c || !folder) return false;
+      if (Array.isArray(c.folders) && c.folders.includes(folder.id)) return true;
+      if (Array.isArray(folder.tags) && Array.isArray(c.tags) && c.tags.some((t) => folder.tags.includes(t))) return true;
+      return false;
+    }
 
     function getCatalogStatusInfo(c) {
       const item = (cfg.items || {})[c.id];
@@ -1258,6 +1419,7 @@
       const statusInfo = getCatalogStatusInfo(c);
       const trailer = getCatalogTrailer(c);
       const isWatched = getWatchlistSet().has(c.id);
+      const inCustomList = isShowInAnyCustomWatchlist(c.id);
       const tile = document.createElement("article");
       tile.className = `show-tile${activeItem && activeItem.id === c.id ? " is-current" : ""}`;
       const medLabel = c.isExternal ? "FILM // STANDALONE" : c.medium === "film" ? "FILM" : c.medium === "tv" ? "TV SERIES" : c.medium === "universe" ? "UNIVERSE" : "NEWS DESK";
@@ -1282,6 +1444,7 @@
             <button type="button" class="util-btn show-tile-open">${openLabel}</button>
             ${trailer ? `<button type="button" class="util-btn show-tile-trailer" title="Watch Trailer">&#9654; TRAILER</button>` : ""}
             <button type="button" class="util-btn show-tile-share" title="Copy shareable link">SHARE</button>
+            <button type="button" class="util-btn show-tile-watchlist-btn${inCustomList ? " is-in-list" : ""}" title="Manage Custom Watchlists">${inCustomList ? "&#9733; IN LIST" : "+ WATCHLIST"}</button>
             <button type="button" class="util-btn show-tile-watch${isWatched ? " is-watched" : ""}" aria-pressed="${isWatched}" title="${isWatched ? "Remove from Watchlist" : "Add to Watchlist"}">${isWatched ? "&#9733;" : "&#9734;"}</button>
           </div>
         </div>
@@ -1316,6 +1479,11 @@
         const url = c.isExternal && c.externalUrl ? c.externalUrl : buildShareUrl(c.id);
         copyShareUrl(url, `${c.title} LINK COPIED`);
         playTone(580, 0.04, "sine", 0.03);
+      });
+
+      tile.querySelector(".show-tile-watchlist-btn").addEventListener("click", (e) => {
+        e.stopPropagation();
+        openWatchlistModal(c.id);
       });
 
       tile.querySelector(".show-tile-watch").addEventListener("click", (e) => {
@@ -1389,13 +1557,32 @@
       body.innerHTML = "";
       const q = pickerQuery.trim().toLowerCase();
       const isHubHomeBody = body === $("ch-home-body");
-      const matches = (cfg.catalog || []).filter((c) => {
+      const folders = Array.isArray(cfg.folders) ? cfg.folders : [];
+      const customWatchlists = getCustomWatchlists();
+      const activeWl = activeCustomWatchlistId
+        ? customWatchlists.find((w) => w.id === activeCustomWatchlistId) || null
+        : null;
+      if (activeCustomWatchlistId && !activeWl) activeCustomWatchlistId = null;
+
+      const baseMatches = (cfg.catalog || []).filter((c) => {
         const mMed = pickerMedium === "all" || c.medium === pickerMedium;
         const statusInfo = getCatalogStatusInfo(c);
         const mStat = pickerStatus === "all" || statusInfo.kind === pickerStatus;
         const mQ = !q || c.title.toLowerCase().includes(q) || c.subtitle.toLowerCase().includes(q) || (c.tags || []).some((t) => t.toLowerCase().includes(q));
         return mMed && mStat && mQ;
       });
+
+      let matches = baseMatches;
+      if (activeWl) {
+        const wlSet = new Set(activeWl.items);
+        matches = matches.filter((c) => wlSet.has(c.id));
+      }
+      if (folders.length && activeDirFolder !== "all") {
+        const folderObj = folders.find((f) => f.id === activeDirFolder);
+        if (folderObj) {
+          matches = matches.filter((c) => itemMatchesFolder(c, folderObj));
+        }
+      }
 
       if (pickerSort === "asc") {
         matches.sort((a, b) => a.title.localeCompare(b.title));
@@ -1442,8 +1629,152 @@
         });
       }
 
+      // Custom User Watchlists Strip (Hub Home when search is empty)
+      if (isHubHomeBody && !q) {
+        const wlStrip = document.createElement("section");
+        wlStrip.className = "picker-lane watchlist-strip";
+        wlStrip.innerHTML = `
+          <div class="watchlist-strip-head">
+            <div class="picker-lane-head">
+              <h3 class="picker-lane-title">MY WATCHLISTS</h3>
+              <span class="mono-label picker-lane-count">${customWatchlists.length}</span>
+            </div>
+            <button type="button" class="util-btn" id="ch-watchlist-new-btn">+ NEW WATCHLIST</button>
+          </div>
+          <div class="watchlist-create-row${watchlistCreateOpen ? "" : " hidden"}" id="ch-watchlist-create-row">
+            <input type="text" id="ch-watchlist-name-input" class="search-input" placeholder="Watchlist name..." maxlength="48" />
+            <button type="button" class="util-btn" id="ch-watchlist-save-btn">SAVE</button>
+          </div>
+          <div class="watchlist-pills-row"></div>
+        `;
+        const pillsRow = wlStrip.querySelector(".watchlist-pills-row");
+        if (!customWatchlists.length) {
+          const hint = document.createElement("span");
+          hint.className = "mono-label watchlist-empty-hint";
+          hint.textContent = "Create a custom watchlist to group shows & films.";
+          pillsRow.appendChild(hint);
+        } else {
+          customWatchlists.forEach((wl) => {
+            const isActive = activeCustomWatchlistId === wl.id;
+            const pill = document.createElement("div");
+            pill.className = `watchlist-pill${isActive ? " active" : ""}`;
+            pill.dataset.watchlist = wl.id;
+            pill.setAttribute("role", "button");
+            pill.setAttribute("tabindex", "0");
+            pill.setAttribute("aria-pressed", String(isActive));
+            pill.innerHTML = `
+              <span class="watchlist-pill-name">${esc(wl.name)}</span>
+              <span class="mono-label watchlist-pill-count">${wl.items.length}</span>
+              <button type="button" class="watchlist-del-btn" aria-label="Delete ${esc(wl.name)}" title="Delete watchlist">&times;</button>
+            `;
+            const toggleFilter = () => {
+              activeCustomWatchlistId = activeCustomWatchlistId === wl.id ? null : wl.id;
+              renderDirectory();
+              playTone(540, 0.04, "triangle", 0.03);
+            };
+            pill.addEventListener("click", toggleFilter);
+            pill.addEventListener("keydown", (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                toggleFilter();
+              }
+            });
+            pill.querySelector(".watchlist-del-btn").addEventListener("click", (e) => {
+              e.stopPropagation();
+              deleteCustomWatchlist(wl.id);
+            });
+            pillsRow.appendChild(pill);
+          });
+        }
+
+        const newBtn = wlStrip.querySelector("#ch-watchlist-new-btn");
+        const createRow = wlStrip.querySelector("#ch-watchlist-create-row");
+        const nameInput = wlStrip.querySelector("#ch-watchlist-name-input");
+        const saveBtn = wlStrip.querySelector("#ch-watchlist-save-btn");
+
+        const submitNewWatchlist = () => {
+          const created = createCustomWatchlist(nameInput.value);
+          if (!created) return;
+          watchlistCreateOpen = false;
+          renderDirectory();
+          playTone(660, 0.05, "triangle", 0.035);
+        };
+
+        newBtn.addEventListener("click", () => {
+          watchlistCreateOpen = !watchlistCreateOpen;
+          createRow.classList.toggle("hidden", !watchlistCreateOpen);
+          if (watchlistCreateOpen) nameInput.focus();
+        });
+        saveBtn.addEventListener("click", submitNewWatchlist);
+        nameInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            submitNewWatchlist();
+          } else if (e.key === "Escape") {
+            e.stopPropagation();
+            watchlistCreateOpen = false;
+            createRow.classList.add("hidden");
+          }
+        });
+
+        body.appendChild(wlStrip);
+      }
+
+      // Curated Genre Folders Bar
+      if (folders.length) {
+        const folderBar = document.createElement("div");
+        folderBar.className = "dir-folder-bar";
+        if (isHubHomeBody) folderBar.id = "ch-dir-folder-bar";
+
+        const allBtn = document.createElement("button");
+        allBtn.type = "button";
+        allBtn.className = `util-btn dir-folder-pill${activeDirFolder === "all" ? " active" : ""}`;
+        allBtn.dataset.folder = "all";
+        allBtn.innerHTML = `<span>ALL FOLDERS</span><span class="dir-folder-count">${baseMatches.length}</span>`;
+        allBtn.addEventListener("click", () => {
+          activeDirFolder = "all";
+          renderDirectory();
+          playTone(540, 0.04, "triangle", 0.03);
+        });
+        folderBar.appendChild(allBtn);
+
+        folders.forEach((f) => {
+          const count = baseMatches.filter((c) => itemMatchesFolder(c, f)).length;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `util-btn dir-folder-pill${activeDirFolder === f.id ? " active" : ""}`;
+          btn.dataset.folder = f.id;
+          btn.innerHTML = `<span>${esc(f.label)}</span><span class="dir-folder-count">${count}</span>`;
+          btn.addEventListener("click", () => {
+            activeDirFolder = f.id;
+            renderDirectory();
+            playTone(560, 0.04, "triangle", 0.03);
+          });
+          folderBar.appendChild(btn);
+        });
+
+        if (activeDirFolder === "all") {
+          const shelfBtn = document.createElement("button");
+          shelfBtn.type = "button";
+          shelfBtn.className = `util-btn dir-folder-view-btn${folderShelfView ? " active" : ""}`;
+          shelfBtn.setAttribute("aria-pressed", String(folderShelfView));
+          shelfBtn.textContent = "FOLDER SHELVES";
+          shelfBtn.addEventListener("click", () => {
+            folderShelfView = !folderShelfView;
+            renderDirectory();
+            playTone(600, 0.04, "triangle", 0.03);
+          });
+          folderBar.appendChild(shelfBtn);
+        }
+
+        body.appendChild(folderBar);
+      }
+
       if (!matches.length && !dossierMatches.length && !peopleMatches.length) {
-        body.innerHTML = `<p class="mono-label picker-empty">No matching shows, films, people, or dossiers found.</p>`;
+        const emptyEl = document.createElement("p");
+        emptyEl.className = "mono-label picker-empty";
+        emptyEl.textContent = "No matching shows, films, people, or dossiers found.";
+        body.appendChild(emptyEl);
         return;
       }
 
@@ -1481,8 +1812,70 @@
         }
       }
 
-      const useSwimlanes = !q && pickerStatus === "all" && pickerSort === "default";
-      if (useSwimlanes) {
+      const showFolderShelves = activeDirFolder === "all" && folderShelfView && folders.length > 0 && !q;
+      const useSwimlanes = !q && pickerStatus === "all" && pickerSort === "default" && activeDirFolder === "all" && !activeCustomWatchlistId && !showFolderShelves;
+
+      if (showFolderShelves) {
+        const assignedIds = new Set();
+        folders.forEach((f) => {
+          const shelfItems = matches.filter((c) => itemMatchesFolder(c, f));
+          if (!shelfItems.length) return;
+          shelfItems.forEach((c) => assignedIds.add(c.id));
+          const isCollapsed = collapsedFolderShelves.has(f.id);
+          const shelf = document.createElement("section");
+          shelf.className = `picker-lane folder-shelf${isCollapsed ? " is-collapsed" : ""}`;
+          shelf.dataset.folder = f.id;
+          shelf.innerHTML = `
+            <button type="button" class="folder-shelf-head" aria-expanded="${!isCollapsed}">
+              <span class="folder-shelf-chevron" aria-hidden="true">${isCollapsed ? "&#9656;" : "&#9662;"}</span>
+              <span class="picker-lane-title">${esc(f.label)}</span>
+              <span class="mono-label picker-lane-count">${shelfItems.length}</span>
+            </button>
+            <div class="show-grid folder-shelf-grid"></div>
+          `;
+          const headBtn = shelf.querySelector(".folder-shelf-head");
+          const grid = shelf.querySelector(".folder-shelf-grid");
+          shelfItems.forEach((c) => grid.appendChild(buildShowTile(c)));
+          headBtn.addEventListener("click", () => {
+            if (collapsedFolderShelves.has(f.id)) collapsedFolderShelves.delete(f.id);
+            else collapsedFolderShelves.add(f.id);
+            const nowCollapsed = collapsedFolderShelves.has(f.id);
+            shelf.classList.toggle("is-collapsed", nowCollapsed);
+            headBtn.setAttribute("aria-expanded", String(!nowCollapsed));
+            headBtn.querySelector(".folder-shelf-chevron").innerHTML = nowCollapsed ? "&#9656;" : "&#9662;";
+            playTone(500, 0.035, "triangle", 0.025);
+          });
+          body.appendChild(shelf);
+        });
+
+        const unfoldered = matches.filter((c) => !assignedIds.has(c.id));
+        if (unfoldered.length) {
+          const isCollapsed = collapsedFolderShelves.has("__other__");
+          const shelf = document.createElement("section");
+          shelf.className = `picker-lane folder-shelf${isCollapsed ? " is-collapsed" : ""}`;
+          shelf.dataset.folder = "__other__";
+          shelf.innerHTML = `
+            <button type="button" class="folder-shelf-head" aria-expanded="${!isCollapsed}">
+              <span class="folder-shelf-chevron" aria-hidden="true">${isCollapsed ? "&#9656;" : "&#9662;"}</span>
+              <span class="picker-lane-title">OTHER ARCHIVES</span>
+              <span class="mono-label picker-lane-count">${unfoldered.length}</span>
+            </button>
+            <div class="show-grid folder-shelf-grid"></div>
+          `;
+          const headBtn = shelf.querySelector(".folder-shelf-head");
+          const grid = shelf.querySelector(".folder-shelf-grid");
+          unfoldered.forEach((c) => grid.appendChild(buildShowTile(c)));
+          headBtn.addEventListener("click", () => {
+            if (collapsedFolderShelves.has("__other__")) collapsedFolderShelves.delete("__other__");
+            else collapsedFolderShelves.add("__other__");
+            const nowCollapsed = collapsedFolderShelves.has("__other__");
+            shelf.classList.toggle("is-collapsed", nowCollapsed);
+            headBtn.setAttribute("aria-expanded", String(!nowCollapsed));
+            headBtn.querySelector(".folder-shelf-chevron").innerHTML = nowCollapsed ? "&#9656;" : "&#9662;";
+          });
+          body.appendChild(shelf);
+        }
+      } else if (useSwimlanes) {
         if (isHubHomeBody) {
           const recents = getRecentDossiers().filter((r) => {
             const item = (cfg.items || {})[r.showId];
@@ -1658,6 +2051,7 @@
       if ($("ch-hub-back-btn")) $("ch-hub-back-btn").classList.add("hidden");
       if ($("ch-open-trailer")) $("ch-open-trailer").classList.add("hidden");
       if ($("ch-btn-credits")) $("ch-btn-credits").classList.add("hidden");
+      if ($("ch-btn-watchlist")) $("ch-btn-watchlist").classList.add("hidden");
       if ($("ch-share-show")) $("ch-share-show").classList.add("hidden");
       if ($("ch-parent-series-wrap")) $("ch-parent-series-wrap").classList.add("hidden");
       if ($("ch-open-about")) $("ch-open-about").classList.remove("hidden");
@@ -1747,6 +2141,37 @@
     if ($("ch-about-modal")) {
       $("ch-about-modal").addEventListener("click", (e) => {
         if (e.target === $("ch-about-modal")) $("ch-about-modal").classList.add("hidden");
+      });
+    }
+
+    if ($("ch-btn-watchlist")) {
+      $("ch-btn-watchlist").addEventListener("click", () => {
+        if (activeItem) openWatchlistModal(activeItem.id);
+      });
+    }
+    if ($("ch-watchlist-close")) $("ch-watchlist-close").addEventListener("click", closeWatchlistModal);
+    if ($("ch-watchlist-modal")) {
+      $("ch-watchlist-modal").addEventListener("click", (e) => {
+        if (e.target === $("ch-watchlist-modal")) closeWatchlistModal();
+      });
+    }
+    if ($("ch-wl-modal-create") && $("ch-wl-modal-input")) {
+      const submitModalWatchlist = () => {
+        if (!watchlistModalShowId) return;
+        const created = createCustomWatchlist($("ch-wl-modal-input").value, watchlistModalShowId);
+        if (!created) return;
+        $("ch-wl-modal-input").value = "";
+        renderWatchlistModalList();
+        if (activeItem && activeItem.id === watchlistModalShowId) updateHeaderWatchlistBtn(watchlistModalShowId);
+        renderDirectory();
+        playTone(660, 0.05, "triangle", 0.035);
+      };
+      $("ch-wl-modal-create").addEventListener("click", submitModalWatchlist);
+      $("ch-wl-modal-input").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          submitModalWatchlist();
+        }
       });
     }
 
@@ -4068,6 +4493,11 @@
           closeCreditsModal();
           return;
         }
+        const watchlistEl = $("ch-watchlist-modal");
+        if (watchlistEl && !watchlistEl.classList.contains("hidden")) {
+          closeWatchlistModal();
+          return;
+        }
         const compareEl = $("ch-compare-modal");
         if (compareEl && !compareEl.classList.contains("hidden")) {
           compareEl.classList.add("hidden");
@@ -4103,9 +4533,10 @@
       const quizOpen = $("ch-quiz-modal") && !$("ch-quiz-modal").classList.contains("hidden");
       const personOpen = $("ch-person-modal") && !$("ch-person-modal").classList.contains("hidden");
       const creditsOpen = $("ch-credits-modal") && !$("ch-credits-modal").classList.contains("hidden");
+      const watchlistOpen = $("ch-watchlist-modal") && !$("ch-watchlist-modal").classList.contains("hidden");
       const aboutOpen = $("ch-about-modal") && !$("ch-about-modal").classList.contains("hidden");
       const theaterOpen = $("ch-theater-modal") && !$("ch-theater-modal").classList.contains("hidden");
-      if (pickerOpen || shortcutsOpen || cmdOpen || compareOpen || quizOpen || personOpen || creditsOpen || aboutOpen || theaterOpen) return;
+      if (pickerOpen || shortcutsOpen || cmdOpen || compareOpen || quizOpen || personOpen || creditsOpen || watchlistOpen || aboutOpen || theaterOpen) return;
 
       const modalEl = $("ch-modal");
       const modalVisible = Boolean(modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing"));
@@ -4300,6 +4731,11 @@
       if (creditsBtn) {
         creditsBtn.classList.toggle("hidden", !hasCredits(item));
       }
+      const watchlistBtn = $("ch-btn-watchlist");
+      if (watchlistBtn) {
+        watchlistBtn.classList.remove("hidden");
+        updateHeaderWatchlistBtn(item.id);
+      }
       document.title = cfg.titleTemplate ? cfg.titleTemplate.replace("{title}", item.title) : item.title;
       $("ch-badge").textContent = item.badge || "";
       $("ch-archive-label").textContent = item.archiveLabel || "";
@@ -4407,6 +4843,19 @@
         openCardFromUrl(cardParam);
       }
     });
+
+    const backToTopBtn = $("ch-back-to-top");
+    if (backToTopBtn) {
+      const syncBackToTop = () => {
+        backToTopBtn.classList.toggle("is-visible", window.scrollY > 360);
+      };
+      window.addEventListener("scroll", syncBackToTop, { passive: true });
+      backToTopBtn.addEventListener("click", () => {
+        window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+        playTone(620, 0.04, "sine", 0.025);
+      });
+      syncBackToTop();
+    }
 
     const params = new URLSearchParams(window.location.search);
     const paramShow = cfg.queryParam ? params.get(cfg.queryParam) : null;
