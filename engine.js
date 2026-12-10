@@ -67,6 +67,11 @@
                       <button class="util-btn" data-status="countdown">COUNTDOWNS</button>
                       <button class="util-btn" data-status="archive">ARCHIVES</button>
                     </div>
+                    <div class="view-toggle" id="ch-home-sort-group" role="group" aria-label="Sort order">
+                      <button class="util-btn active" data-sort="default">DEFAULT</button>
+                      <button class="util-btn" data-sort="asc">A &#8594; Z</button>
+                      <button class="util-btn" data-sort="desc">Z &#8594; A</button>
+                    </div>
                   </div>
                 </div>
                 <div class="picker-spotlight hidden" id="ch-home-spotlight"></div>
@@ -218,6 +223,11 @@
                       <button class="util-btn active" data-status="all">ALL</button>
                       <button class="util-btn" data-status="countdown">COUNTDOWNS</button>
                       <button class="util-btn" data-status="archive">ARCHIVES</button>
+                    </div>
+                    <div class="view-toggle" id="ch-picker-sort-group" role="group" aria-label="Sort order">
+                      <button class="util-btn active" data-sort="default">DEFAULT</button>
+                      <button class="util-btn" data-sort="asc">A &#8594; Z</button>
+                      <button class="util-btn" data-sort="desc">Z &#8594; A</button>
                     </div>
                   </div>
                 </div>
@@ -547,6 +557,7 @@
     // Hub Switcher & Streaming Browse Directory
     let pickerMedium = "all";
     let pickerStatus = "all";
+    let pickerSort = "default";
     let pickerQuery = "";
 
     function getCatalogStatusInfo(c) {
@@ -745,6 +756,12 @@
         return mMed && mStat && mQ;
       });
 
+      if (pickerSort === "asc") {
+        matches.sort((a, b) => a.title.localeCompare(b.title));
+      } else if (pickerSort === "desc") {
+        matches.sort((a, b) => b.title.localeCompare(a.title));
+      }
+
       renderSpotlightInto(spot, matches);
 
       if (!matches.length) {
@@ -752,7 +769,7 @@
         return;
       }
 
-      const useSwimlanes = !q && pickerStatus === "all";
+      const useSwimlanes = !q && pickerStatus === "all" && pickerSort === "default";
       if (useSwimlanes) {
         const countdowns = matches.filter((c) => getCatalogStatusInfo(c).kind === "countdown");
         const archives = matches.filter((c) => getCatalogStatusInfo(c).kind !== "countdown");
@@ -799,6 +816,10 @@
       ["ch-status-group", "ch-home-status-group"].forEach((gid) => {
         const g = $(gid);
         if (g) Array.from(g.children).forEach((x) => x.classList.toggle("active", x.dataset.status === pickerStatus));
+      });
+      ["ch-picker-sort-group", "ch-home-sort-group"].forEach((gid) => {
+        const g = $(gid);
+        if (g) Array.from(g.children).forEach((x) => x.classList.toggle("active", x.dataset.sort === pickerSort));
       });
     }
 
@@ -952,6 +973,14 @@
         if ($(gid)) {
           Array.from($(gid).children).forEach((b) => b.addEventListener("click", () => {
             pickerStatus = b.dataset.status;
+            renderDirectory();
+          }));
+        }
+      });
+      ["ch-picker-sort-group", "ch-home-sort-group"].forEach((gid) => {
+        if ($(gid)) {
+          Array.from($(gid).children).forEach((b) => b.addEventListener("click", () => {
+            pickerSort = b.dataset.sort;
             renderDirectory();
           }));
         }

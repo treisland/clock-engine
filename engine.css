@@ -81,7 +81,7 @@ html, body {
 .app-shell.is-hub-home .masthead,
 .app-shell.is-hub-home .countdown-section,
 .app-shell.is-hub-home .controls-bar,
-.app-shell.is-hub-home .stage-section {
+.app-shell.is-hub-home .carousel-section {
   display: none !important;
 }
 .hub-home {
