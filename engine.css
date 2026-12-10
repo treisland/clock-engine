@@ -63,14 +63,36 @@ html, body {
   background: rgba(11, 15, 24, 0.92); border: 1px solid rgba(255,255,255,0.12);
   backdrop-filter: blur(10px);
 }
-.hub-brand { display: flex; align-items: center; gap: 10px; }
+.hub-brand {
+  display: flex; align-items: center; gap: 10px;
+  background: transparent; border: 0; padding: 0; color: inherit; cursor: pointer; text-align: left;
+}
+.hub-brand:hover .hub-logo { border-color: var(--accent-primary); color: var(--accent-primary); }
 .hub-logo {
   font-family: var(--font-display); font-size: 1.3rem; letter-spacing: 0.08em; color: #fff;
   padding: 2px 8px; border-radius: 5px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);
+  transition: border-color 0.2s ease, color 0.2s ease;
 }
 .hub-tag { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.1em; color: var(--text-secondary); }
 .hub-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hub-browse-btn { border-color: var(--accent-primary) !important; color: var(--accent-primary) !important; background: rgba(255,255,255,0.05) !important; }
+
+/* Inline Streaming Hub Home */
+.app-shell.is-hub-home .masthead,
+.app-shell.is-hub-home .countdown-section,
+.app-shell.is-hub-home .controls-bar,
+.app-shell.is-hub-home .stage-section {
+  display: none !important;
+}
+.hub-home {
+  display: flex; flex-direction: column; gap: 22px;
+  padding: 6px 0 24px;
+}
+.hub-home-toolbar { display: flex; flex-direction: column; gap: 14px; }
+.hub-home-title {
+  margin: 4px 0 0; font-family: var(--font-display); font-size: clamp(2rem, 3.6vw, 2.8rem);
+  letter-spacing: 0.04em; line-height: 1;
+}
 
 /* Masthead */
 .masthead { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
