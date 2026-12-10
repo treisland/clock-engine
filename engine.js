@@ -144,8 +144,16 @@
           <div class="timeline-view hidden" id="ch-timeline"><div class="timeline-spine" aria-hidden="true"></div><div class="timeline-list" id="ch-timeline-list"></div></div>
           <div class="board-view hidden" id="ch-board" aria-label="Conspiracy Board">
             <div class="board-toolbar">
-              <div class="board-toolbar-hint mono-label">CONSPIRACY BOARD // DRAG TO MOVE &middot; DBL-CLICK OR V / O TO OPEN &middot; CLICK TO SWITCH WHEN OPEN</div>
-              <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" title="Toggle Full-Screen Conspiracy Board (Desktop)">&#x26F6; FULL SCREEN</button>
+              <div class="board-toolbar-hint mono-label">CONSPIRACY BOARD // DRAG CANVAS TO PAN &middot; SCROLL TO ZOOM &middot; DRAG NODES TO MOVE &middot; DBL-CLICK OR V / O TO OPEN</div>
+              <div class="board-toolbar-actions">
+                <div class="board-zoom-controls" role="group" aria-label="Board zoom controls">
+                  <button class="util-btn board-zoom-btn" id="ch-board-zoom-out" title="Zoom Out (-)" aria-label="Zoom Out">&minus;</button>
+                  <span class="board-zoom-readout mono-label" id="ch-board-zoom-pct">100%</span>
+                  <button class="util-btn board-zoom-btn" id="ch-board-zoom-in" title="Zoom In (+)" aria-label="Zoom In">+</button>
+                  <button class="util-btn board-zoom-reset" id="ch-board-zoom-reset" title="Zoom all the way back out / Fit all nodes (0)">FIT ALL</button>
+                </div>
+                <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" title="Toggle Full-Screen Conspiracy Board (Desktop)">&#x26F6; FULL SCREEN</button>
+              </div>
             </div>
             <div class="board-canvas" id="ch-board-canvas">
               <div class="board-surface" id="ch-board-surface">
@@ -297,6 +305,12 @@
     let boardFullscreen = false;
     let hoveredBoardIdx = null;
     let drawerCloseTimer = null;
+    const BOARD_MIN_SCALE = 0.35;
+    const BOARD_MAX_SCALE = 2.4;
+    let boardScale = 1;
+    let boardPanX = 0;
+    let boardPanY = 0;
+    let boardPosMap = {};
     const selectedVariants = {};
     const prevValues = { days: "", hours: "", minutes: "", seconds: "" };
 
@@ -828,6 +842,72 @@
       });
     }
 
+    function applyBoardTransform(animate = false) {
+      const canvasEl = $("ch-board-canvas");
+      const surfaceEl = $("ch-board-surface");
+      const pctEl = $("ch-board-zoom-pct");
+      if (!canvasEl || !surfaceEl) return;
+      if (animate && !reducedMotion) {
+        surfaceEl.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+      } else {
+        surfaceEl.style.transition = "none";
+      }
+      surfaceEl.style.transform = `translate(${boardPanX}px, ${boardPanY}px) scale(${boardScale})`;
+      const gridStep = Math.max(8, 22 * boardScale);
+      canvasEl.style.backgroundSize = `${gridStep}px ${gridStep}px, 100% 100%`;
+      canvasEl.style.backgroundPosition = `${boardPanX}px ${boardPanY}px, 0 0`;
+      if (pctEl) pctEl.textContent = `${Math.round(boardScale * 100)}%`;
+    }
+
+    function zoomBoardAt(factor, clientX, clientY, animate = false) {
+      const canvasEl = $("ch-board-canvas");
+      if (!canvasEl) return;
+      const rect = canvasEl.getBoundingClientRect();
+      const mx = typeof clientX === "number" ? clientX - rect.left : rect.width / 2;
+      const my = typeof clientY === "number" ? clientY - rect.top : rect.height / 2;
+      const wx = (mx - boardPanX) / boardScale;
+      const wy = (my - boardPanY) / boardScale;
+      const nextScale = Math.max(BOARD_MIN_SCALE, Math.min(BOARD_MAX_SCALE, boardScale * factor));
+      if (Math.abs(nextScale - boardScale) < 0.0005) return;
+      boardPanX = mx - wx * nextScale;
+      boardPanY = my - wy * nextScale;
+      boardScale = nextScale;
+      applyBoardTransform(animate);
+    }
+
+    function resetBoardView(animate = true) {
+      const canvasEl = $("ch-board-canvas");
+      if (!canvasEl) return;
+      const coords = Object.values(boardPosMap);
+      const viewW = canvasEl.clientWidth || 960;
+      const viewH = canvasEl.clientHeight || 520;
+      if (!coords.length) {
+        boardScale = 1;
+        boardPanX = 0;
+        boardPanY = 0;
+        applyBoardTransform(animate);
+        return;
+      }
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const p of coords) {
+        if (p.x - 110 < minX) minX = p.x - 110;
+        if (p.x + 110 > maxX) maxX = p.x + 110;
+        if (p.y - 105 < minY) minY = p.y - 105;
+        if (p.y + 105 > maxY) maxY = p.y + 105;
+      }
+      const contentW = Math.max(240, maxX - minX);
+      const contentH = Math.max(220, maxY - minY);
+      const pad = 24;
+      const fitScale = Math.max(
+        BOARD_MIN_SCALE,
+        Math.min(1, (viewW - pad * 2) / contentW, (viewH - pad * 2) / contentH)
+      );
+      boardScale = fitScale;
+      boardPanX = (viewW - contentW * fitScale) / 2 - minX * fitScale;
+      boardPanY = (viewH - contentH * fitScale) / 2 - minY * fitScale;
+      applyBoardTransform(animate);
+    }
+
     function renderBoard() {
       const canvasEl = $("ch-board-canvas");
       const surfaceEl = $("ch-board-surface");
@@ -859,6 +939,7 @@
       svgEl.setAttribute("viewBox", `0 0 ${width} ${totalH}`);
 
       const posMap = {};
+      boardPosMap = posMap;
       const nodeEls = {};
 
       entries.forEach((d, idx) => {
@@ -903,11 +984,11 @@
           node.classList.add("is-dragging");
 
           function onMove(ev) {
-            const dx = ev.clientX - startX;
-            const dy = ev.clientY - startY;
-            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) nodeMoved = true;
-            posMap[d.id].x = Math.max(95, Math.min(width - 95, origX + dx));
-            posMap[d.id].y = Math.max(65, Math.min(totalH - 65, origY + dy));
+            const rawDx = ev.clientX - startX;
+            const rawDy = ev.clientY - startY;
+            if (Math.abs(rawDx) > 4 || Math.abs(rawDy) > 4) nodeMoved = true;
+            posMap[d.id].x = Math.max(-1200, Math.min(width + 1200, origX + rawDx / boardScale));
+            posMap[d.id].y = Math.max(-1200, Math.min(totalH + 1200, origY + rawDy / boardScale));
             node.style.left = `${posMap[d.id].x}px`;
             node.style.top = `${posMap[d.id].y}px`;
             drawStrings();
@@ -998,6 +1079,7 @@
       }
 
       drawStrings();
+      resetBoardView(false);
     }
 
     function centerActive(animate = true) {
@@ -1184,6 +1266,60 @@
         playTone(boardFullscreen ? 660 : 480, 0.05, "triangle", 0.04);
       });
     }
+    if ($("ch-board-zoom-in")) {
+      $("ch-board-zoom-in").addEventListener("click", () => {
+        zoomBoardAt(1.22, undefined, undefined, true);
+        playTone(580, 0.035, "sine", 0.025);
+      });
+    }
+    if ($("ch-board-zoom-out")) {
+      $("ch-board-zoom-out").addEventListener("click", () => {
+        zoomBoardAt(1 / 1.22, undefined, undefined, true);
+        playTone(460, 0.035, "sine", 0.025);
+      });
+    }
+    if ($("ch-board-zoom-reset")) {
+      $("ch-board-zoom-reset").addEventListener("click", () => {
+        resetBoardView(true);
+        playTone(520, 0.045, "triangle", 0.03);
+      });
+    }
+    if ($("ch-board-canvas")) {
+      const boardCanvasEl = $("ch-board-canvas");
+      boardCanvasEl.addEventListener("wheel", (e) => {
+        if (viewMode !== "board") return;
+        e.preventDefault();
+        const delta = -e.deltaY;
+        const factor = Math.exp(Math.max(-0.25, Math.min(0.25, delta * 0.0018)));
+        zoomBoardAt(factor, e.clientX, e.clientY, false);
+      }, { passive: false });
+
+      boardCanvasEl.addEventListener("pointerdown", (e) => {
+        if (viewMode !== "board" || e.button !== 0) return;
+        if (e.target && e.target.closest && e.target.closest(".board-node")) return;
+        e.preventDefault();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const origPanX = boardPanX;
+        const origPanY = boardPanY;
+        boardCanvasEl.classList.add("is-panning");
+
+        function onPanMove(ev) {
+          boardPanX = origPanX + (ev.clientX - startX);
+          boardPanY = origPanY + (ev.clientY - startY);
+          applyBoardTransform(false);
+        }
+        function onPanUp() {
+          boardCanvasEl.classList.remove("is-panning");
+          window.removeEventListener("pointermove", onPanMove);
+          window.removeEventListener("pointerup", onPanUp);
+          window.removeEventListener("pointercancel", onPanUp);
+        }
+        window.addEventListener("pointermove", onPanMove);
+        window.addEventListener("pointerup", onPanUp);
+        window.addEventListener("pointercancel", onPanUp);
+      });
+    }
     $("ch-view-carousel").addEventListener("click", () => { if (boardFullscreen) setBoardFullscreen(false); closeModal(true); viewMode = "carousel"; $("ch-view-carousel").classList.add("active"); $("ch-view-timeline").classList.remove("active"); $("ch-view-board").classList.remove("active"); renderCurrentView(); });
     $("ch-view-timeline").addEventListener("click", () => { if (boardFullscreen) setBoardFullscreen(false); closeModal(true); viewMode = "timeline"; $("ch-view-timeline").classList.add("active"); $("ch-view-carousel").classList.remove("active"); $("ch-view-board").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
     $("ch-view-board").addEventListener("click", () => { closeModal(true); viewMode = "board"; $("ch-view-board").classList.add("active"); $("ch-view-carousel").classList.remove("active"); $("ch-view-timeline").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
@@ -1220,6 +1356,12 @@
       const pickerOpen = $("ch-picker-modal") && !$("ch-picker-modal").classList.contains("hidden");
       const shortcutsOpen = !$("ch-shortcuts-modal").classList.contains("hidden");
       if (pickerOpen || shortcutsOpen || !filteredEntries.length) return;
+
+      if (viewMode === "board") {
+        if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomBoardAt(1.22, undefined, undefined, true); return; }
+        if (e.key === "-") { e.preventDefault(); zoomBoardAt(1 / 1.22, undefined, undefined, true); return; }
+        if (e.key === "0") { e.preventDefault(); resetBoardView(true); return; }
+      }
 
       const lowerKey = e.key.toLowerCase();
       if (lowerKey === "v" || lowerKey === "o") {
