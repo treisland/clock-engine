@@ -3046,9 +3046,11 @@
         });
         node.addEventListener("keydown", (e) => {
           if (e.key === "Enter" && !locked) {
+            const modalEl = $("ch-modal");
+            const modalOpen = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
+            if (modalOpen || activeIndex !== idx) return;
             e.preventDefault();
             e.stopPropagation();
-            activeIndex = idx;
             openModal(filteredEntries[idx]);
           }
         });
@@ -3924,6 +3926,13 @@
       });
     }
 
+    function focusBoardNodeDom(id) {
+      const nodesEl = $("ch-board-nodes");
+      if (!nodesEl || !id) return;
+      const el = nodesEl.querySelector(`.board-node[data-id="${CSS.escape(id)}"]`);
+      if (el && typeof el.focus === "function") el.focus({ preventScroll: true });
+    }
+
     function stepBoardSelection(delta) {
       if (!filteredEntries.length) return;
       let next = activeIndex + delta;
@@ -3933,6 +3942,7 @@
           activeIndex = candIdx;
           focusBoardNode(filteredEntries[candIdx].id, true);
           syncSelectedBoardNode();
+          focusBoardNodeDom(filteredEntries[candIdx].id);
           playTone(460, 0.035, "sine", 0.025);
           return;
         }
@@ -3950,6 +3960,7 @@
           activeIndex = candIdx;
           focusBoardNode(filteredEntries[candIdx].id, true);
           syncSelectedBoardNode();
+          focusBoardNodeDom(filteredEntries[candIdx].id);
           playTone(460, 0.035, "sine", 0.025);
           return;
         }
