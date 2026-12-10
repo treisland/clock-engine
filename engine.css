@@ -935,6 +935,12 @@ body.is-compact-hud .time-sep {
   z-index: 6;
 }
 
+.board-node.is-focused {
+  border-color: var(--accent-primary);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.88), 0 0 26px var(--accent-primary-glow);
+  z-index: 7;
+}
+
 body.board-fullscreen-open {
   overflow: hidden;
 }
