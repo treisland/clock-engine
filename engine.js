@@ -144,7 +144,7 @@
           <div class="timeline-view hidden" id="ch-timeline"><div class="timeline-spine" aria-hidden="true"></div><div class="timeline-list" id="ch-timeline-list"></div></div>
           <div class="board-view hidden" id="ch-board" aria-label="Conspiracy Board">
             <div class="board-toolbar">
-              <div class="board-toolbar-hint mono-label">CONSPIRACY BOARD // HOVER TO TRACE CONNECTIONS &middot; DRAG NODES TO MOVE &middot; DOUBLE-CLICK TO OPEN</div>
+              <div class="board-toolbar-hint mono-label">CONSPIRACY BOARD // DRAG TO MOVE &middot; DBL-CLICK OR V / O TO OPEN &middot; CLICK TO SWITCH WHEN OPEN</div>
               <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" title="Toggle Full-Screen Conspiracy Board (Desktop)">&#x26F6; FULL SCREEN</button>
             </div>
             <div class="board-canvas" id="ch-board-canvas">
@@ -222,7 +222,7 @@
           <div class="shortcuts-list">
             <div class="shortcut-row"><span>Previous / Next Card</span><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd></span></div>
             <div class="shortcut-row"><span>First / Last Card</span><span><kbd>Home</kbd> <kbd>End</kbd></span></div>
-            <div class="shortcut-row"><span>Open Active Card Briefing</span><span><kbd>Enter</kbd></span></div>
+            <div class="shortcut-row"><span>Open / View Active Dossier</span><span><kbd>Enter</kbd> <kbd>V</kbd> <kbd>O</kbd></span></div>
             <div class="shortcut-row"><span>Focus Search Bar</span><span><kbd>/</kbd></span></div>
             <div class="shortcut-row"><span>Toggle This Overlay</span><span><kbd>?</kbd></span></div>
             <div class="shortcut-row"><span>Close Modal / Directory</span><span><kbd>Esc</kbd></span></div>
@@ -295,6 +295,8 @@
     let pinnedOnly = false;
     let modalEntry = null;
     let boardFullscreen = false;
+    let hoveredBoardIdx = null;
+    let drawerCloseTimer = null;
     const selectedVariants = {};
     const prevValues = { days: "", hours: "", minutes: "", seconds: "" };
 
@@ -818,7 +820,8 @@
     function syncSelectedBoardNode() {
       const nodesEl = $("ch-board-nodes");
       if (!nodesEl) return;
-      const modalOpen = !$("ch-modal").classList.contains("hidden");
+      const modalEl = $("ch-modal");
+      const modalOpen = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
       const activeId = modalOpen && modalEntry ? modalEntry.id : null;
       nodesEl.querySelectorAll(".board-node").forEach((n) => {
         n.classList.toggle("is-selected", Boolean(activeId && n.dataset.id === activeId));
@@ -833,6 +836,7 @@
       if (!canvasEl || !surfaceEl || !svgEl || !nodesEl) return;
       nodesEl.innerHTML = "";
       svgEl.innerHTML = "";
+      hoveredBoardIdx = null;
 
       const entries = filteredEntries.map(resolveEntry);
       $("ch-counter").textContent = `${pad2(entries.length)} NODES`;
@@ -887,9 +891,11 @@
           </div>
         `;
 
+        let nodeMoved = false;
         node.addEventListener("pointerdown", (e) => {
           if (e.button !== 0) return;
           e.stopPropagation();
+          nodeMoved = false;
           const startX = e.clientX;
           const startY = e.clientY;
           const origX = posMap[d.id].x;
@@ -899,6 +905,7 @@
           function onMove(ev) {
             const dx = ev.clientX - startX;
             const dy = ev.clientY - startY;
+            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) nodeMoved = true;
             posMap[d.id].x = Math.max(95, Math.min(width - 95, origX + dx));
             posMap[d.id].y = Math.max(65, Math.min(totalH - 65, origY + dy));
             node.style.left = `${posMap[d.id].x}px`;
@@ -916,6 +923,14 @@
           window.addEventListener("pointercancel", onUp);
         });
 
+        node.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (nodeMoved) return;
+          activeIndex = idx;
+          const modalEl = $("ch-modal");
+          const drawerOpen = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
+          if (drawerOpen && !locked) openModal(filteredEntries[idx]);
+        });
         node.addEventListener("dblclick", (e) => {
           e.stopPropagation();
           if (!locked) { activeIndex = idx; openModal(filteredEntries[idx]); }
@@ -927,8 +942,8 @@
             openModal(filteredEntries[idx]);
           }
         });
-        node.addEventListener("mouseenter", () => highlightNode(d.id, true));
-        node.addEventListener("mouseleave", () => highlightNode(d.id, false));
+        node.addEventListener("mouseenter", () => { hoveredBoardIdx = idx; highlightNode(d.id, true); });
+        node.addEventListener("mouseleave", () => { if (hoveredBoardIdx === idx) hoveredBoardIdx = null; highlightNode(d.id, false); });
 
         nodeEls[d.id] = node;
         nodesEl.appendChild(node);
@@ -1086,6 +1101,11 @@
       });
       const useSideDrawer = viewMode === "board" && window.innerWidth >= 900;
       const modalEl = $("ch-modal");
+      if (drawerCloseTimer) {
+        clearTimeout(drawerCloseTimer);
+        drawerCloseTimer = null;
+      }
+      modalEl.classList.remove("is-closing");
       modalEl.classList.toggle("is-side-drawer", useSideDrawer);
       modalEl.classList.remove("hidden");
       const boardEl = $("ch-board");
@@ -1095,14 +1115,35 @@
       playTone(720, 0.06, "triangle", 0.04);
     }
 
-    function closeModal() {
+    function closeModal(immediate = false) {
       const modalEl = $("ch-modal");
+      const boardEl = $("ch-board");
+      if (drawerCloseTimer) {
+        clearTimeout(drawerCloseTimer);
+        drawerCloseTimer = null;
+      }
+      if (boardEl) boardEl.classList.remove("has-drawer");
+      const shouldAnimateDrawer =
+        immediate !== true &&
+        modalEl &&
+        !modalEl.classList.contains("hidden") &&
+        modalEl.classList.contains("is-side-drawer") &&
+        !reducedMotion;
+      if (shouldAnimateDrawer) {
+        modalEl.classList.add("is-closing");
+        syncSelectedBoardNode();
+        drawerCloseTimer = setTimeout(() => {
+          modalEl.classList.add("hidden");
+          modalEl.classList.remove("is-side-drawer", "is-closing");
+          drawerCloseTimer = null;
+          syncSelectedBoardNode();
+        }, 300);
+        return;
+      }
       if (modalEl) {
         modalEl.classList.add("hidden");
-        modalEl.classList.remove("is-side-drawer");
+        modalEl.classList.remove("is-side-drawer", "is-closing");
       }
-      const boardEl = $("ch-board");
-      if (boardEl) boardEl.classList.remove("has-drawer");
       syncSelectedBoardNode();
     }
 
@@ -1133,8 +1174,8 @@
       }
     });
 
-    $("ch-modal-close").addEventListener("click", closeModal);
-    $("ch-modal").addEventListener("click", (e) => { if (e.target === $("ch-modal")) closeModal(); });
+    $("ch-modal-close").addEventListener("click", () => closeModal(false));
+    $("ch-modal").addEventListener("click", (e) => { if (e.target === $("ch-modal")) closeModal(false); });
     $("ch-prev").addEventListener("click", () => setActiveIndex(activeIndex - 1));
     $("ch-next").addEventListener("click", () => setActiveIndex(activeIndex + 1));
     if ($("ch-board-fs")) {
@@ -1143,9 +1184,9 @@
         playTone(boardFullscreen ? 660 : 480, 0.05, "triangle", 0.04);
       });
     }
-    $("ch-view-carousel").addEventListener("click", () => { if (boardFullscreen) setBoardFullscreen(false); closeModal(); viewMode = "carousel"; $("ch-view-carousel").classList.add("active"); $("ch-view-timeline").classList.remove("active"); $("ch-view-board").classList.remove("active"); renderCurrentView(); });
-    $("ch-view-timeline").addEventListener("click", () => { if (boardFullscreen) setBoardFullscreen(false); closeModal(); viewMode = "timeline"; $("ch-view-timeline").classList.add("active"); $("ch-view-carousel").classList.remove("active"); $("ch-view-board").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
-    $("ch-view-board").addEventListener("click", () => { closeModal(); viewMode = "board"; $("ch-view-board").classList.add("active"); $("ch-view-carousel").classList.remove("active"); $("ch-view-timeline").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
+    $("ch-view-carousel").addEventListener("click", () => { if (boardFullscreen) setBoardFullscreen(false); closeModal(true); viewMode = "carousel"; $("ch-view-carousel").classList.add("active"); $("ch-view-timeline").classList.remove("active"); $("ch-view-board").classList.remove("active"); renderCurrentView(); });
+    $("ch-view-timeline").addEventListener("click", () => { if (boardFullscreen) setBoardFullscreen(false); closeModal(true); viewMode = "timeline"; $("ch-view-timeline").classList.add("active"); $("ch-view-carousel").classList.remove("active"); $("ch-view-board").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
+    $("ch-view-board").addEventListener("click", () => { closeModal(true); viewMode = "board"; $("ch-view-board").classList.add("active"); $("ch-view-carousel").classList.remove("active"); $("ch-view-timeline").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
     $("ch-btn-autoplay").addEventListener("click", () => {
       const on = $("ch-btn-autoplay").getAttribute("aria-pressed") === "true";
       if (on) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); }
@@ -1160,20 +1201,49 @@
 
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        const modalEl = $("ch-modal");
+        const modalVisible = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
         const hadOverlay =
-          !$("ch-modal").classList.contains("hidden") ||
+          modalVisible ||
           ($("ch-picker-modal") && !$("ch-picker-modal").classList.contains("hidden")) ||
           !$("ch-shortcuts-modal").classList.contains("hidden");
-        closeModal();
+        if (modalVisible) closeModal(false);
         if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
         $("ch-shortcuts-modal").classList.add("hidden");
         if (!hadOverlay && boardFullscreen) setBoardFullscreen(false);
         return;
       }
       if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "?") { e.preventDefault(); $("ch-shortcuts-modal").classList.toggle("hidden"); return; }
       if (e.key === "/") { e.preventDefault(); $("ch-search").focus(); return; }
-      if (!$("ch-modal").classList.contains("hidden") || ($("ch-picker-modal") && !$("ch-picker-modal").classList.contains("hidden")) || !$("ch-shortcuts-modal").classList.contains("hidden") || viewMode !== "carousel" || !filteredEntries.length) return;
+      const pickerOpen = $("ch-picker-modal") && !$("ch-picker-modal").classList.contains("hidden");
+      const shortcutsOpen = !$("ch-shortcuts-modal").classList.contains("hidden");
+      if (pickerOpen || shortcutsOpen || !filteredEntries.length) return;
+
+      const lowerKey = e.key.toLowerCase();
+      if (lowerKey === "v" || lowerKey === "o") {
+        if (viewMode === "board") {
+          const targetIdx = hoveredBoardIdx !== null ? hoveredBoardIdx : Math.min(activeIndex, filteredEntries.length - 1);
+          const raw = filteredEntries[targetIdx];
+          if (raw && !isLocked(resolveEntry(raw))) {
+            e.preventDefault();
+            activeIndex = targetIdx;
+            openModal(raw);
+          }
+          return;
+        }
+        if (viewMode === "carousel" && $("ch-modal").classList.contains("hidden")) {
+          const raw = filteredEntries[activeIndex];
+          if (raw && !isLocked(resolveEntry(raw))) {
+            e.preventDefault();
+            openModal(raw);
+          }
+          return;
+        }
+      }
+
+      if (!$("ch-modal").classList.contains("hidden") || viewMode !== "carousel") return;
       if (e.key === "ArrowRight") { e.preventDefault(); setActiveIndex(activeIndex + 1); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); setActiveIndex(activeIndex - 1); }
       else if (e.key === "Home") { e.preventDefault(); setActiveIndex(0); }
@@ -1260,7 +1330,7 @@
     window.addEventListener("resize", () => { resizeCanvas(); initParticles(); });
 
     function loadItem(itemId) {
-      closeModal();
+      closeModal(true);
       const item = cfg.items[itemId] || cfg.items[cfg.defaultItem] || Object.values(cfg.items)[0];
       activeItem = item;
       localStorage.setItem(`${prefix}_active`, item.id);
