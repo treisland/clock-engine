@@ -45,6 +45,7 @@
                   <button class="util-btn hidden" id="ch-hub-back-btn" title="Back to Hub Home">&#8592; HUB</button>
                   <button class="util-btn hidden" id="ch-open-trailer" title="Watch Trailer">&#9654; TRAILER</button>
                   <button class="util-btn hidden" id="ch-btn-credits" title="View Cast &amp; Crew">CAST &amp; CREW</button>
+                  <button class="util-btn hidden" id="ch-btn-watchlist" title="Manage Watchlists">+ WATCHLIST</button>
                   <button class="util-btn hidden" id="ch-share-show" title="Copy shareable link to this show/film">SHARE LINK</button>
                   ${cfg.about ? `<button class="util-btn" id="ch-open-about" title="About this archive">${cfg.about.navLabel || "ABOUT"}</button>` : ""}
                   ${
@@ -214,6 +215,14 @@
                 <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" title="Toggle Full-Screen Conspiracy Board (Desktop)">&#x26F6; FULL SCREEN</button>
               </div>
             </div>
+            <div class="board-layout-bar" id="ch-board-layout-bar" role="group" aria-label="Board layout">
+              <span class="mono-label board-layout-label">LAYOUT:</span>
+              <button type="button" class="util-btn board-layout-pill active" data-layout="network">NETWORK</button>
+              <button type="button" class="util-btn board-layout-pill" data-layout="timeline">TIMELINE</button>
+              <button type="button" class="util-btn board-layout-pill" data-layout="columns">COLUMNS</button>
+              <button type="button" class="util-btn board-layout-pill" data-layout="ring">RING</button>
+              <button type="button" class="util-btn board-reset-pos-btn hidden" id="ch-board-reset-pos" title="Reset custom dragged node positions for this layout">RESET LAYOUT</button>
+            </div>
             <div class="board-branch-bar hidden" id="ch-board-branch-bar" role="group" aria-label="Continuity branches"></div>
             <div class="board-canvas" id="ch-board-canvas">
               <div class="board-surface" id="ch-board-surface">
@@ -312,49 +321,80 @@
         </div>
       </div>
 
+      <div class="modal-backdrop hidden watchlist-backdrop" id="ch-watchlist-modal" role="dialog" aria-modal="true" aria-label="Manage Watchlists">
+        <div class="modal-card watchlist-modal-card">
+          <button class="modal-close" id="ch-watchlist-close" aria-label="Close">&times;</button>
+          <div class="watchlist-modal-head">
+            <span class="card-type-pill">CUSTOM WATCHLISTS</span>
+            <h2 class="modal-title" id="ch-watchlist-modal-title">MANAGE WATCHLISTS</h2>
+          </div>
+          <div class="watchlist-modal-list" id="ch-watchlist-modal-list"></div>
+          <div class="watchlist-modal-create">
+            <input type="text" id="ch-wl-modal-input" class="search-input" placeholder="New watchlist name..." maxlength="48" />
+            <button type="button" class="util-btn" id="ch-wl-modal-create">+ CREATE</button>
+          </div>
+        </div>
+      </div>
+
       <div class="modal-backdrop hidden" id="ch-modal" role="dialog" aria-modal="true">
         <div class="modal-stage-wrap" id="ch-modal-stage">
-          <div class="modal-card">
-            <button class="modal-close" id="ch-modal-close" aria-label="Close">&times;</button>
-            <div class="modal-hero">
-              <div class="card-fallback-art" aria-hidden="true"><div class="fallback-emblem" id="ch-m-emblem"></div></div>
-              <img class="modal-img" id="ch-m-img" alt="" />
-              <div class="card-media-scrim" aria-hidden="true"></div>
-              <div class="modal-hero-meta"><span class="card-type-pill" id="ch-m-cat"></span><span class="meta-badge" id="ch-m-date"></span></div>
-            </div>
-            <div class="modal-content">
-              <div class="modal-title-row">
-                <div><h2 class="modal-title" id="ch-m-title"></h2><p class="modal-subtitle" id="ch-m-sub"></p></div>
-                <div class="variant-toggle hidden" id="ch-m-variants" role="group" aria-label="Era variant"></div>
-                <div class="card-badges"><span class="meta-badge inst-medium-badge hidden" id="ch-m-medium"></span><span class="meta-badge" id="ch-m-sector"></span><span class="meta-badge" id="ch-m-status"></span></div>
-              </div>
-              <p class="modal-briefing" id="ch-m-brief"></p>
-              <div class="modal-grid">
-                <div class="modal-panel"><span class="intel-label" id="ch-m-ilabel"></span><span class="intel-value" id="ch-m-ival"></span></div>
-                <div class="modal-panel"><span class="intel-label">${cfg.modalAppearancesLabel || "KEY REFERENCES"}</span><div class="chip-row" id="ch-m-chips"></div></div>
-              </div>
-              <div class="modal-connections-wrap"><span class="intel-label">${cfg.modalConnectionsLabel || "CONNECTED ENTRIES"}</span><div class="chip-row" id="ch-m-conns"></div></div>
-              <details class="field-notes-wrap" id="ch-m-notes-wrap">
-                <summary class="field-notes-toggle"><span>FIELD NOTES</span><span class="mono-label" id="ch-m-notes-status"></span></summary>
-                <div class="field-notes-body">
-                  <textarea id="ch-m-notes" class="field-notes-input" rows="3" placeholder="Record local field observations for this dossier..."></textarea>
-                  <div class="field-notes-actions">
-                    <button type="button" class="util-btn" id="ch-m-notes-export">EXPORT NOTES</button>
+          <div class="modal-flip-scene" id="ch-modal-flip-scene">
+            <div class="modal-flip-inner" id="ch-modal-flip-inner">
+              <div class="modal-card modal-card-front">
+                <button class="modal-close" id="ch-modal-close" aria-label="Close">&times;</button>
+                <div class="modal-hero">
+                  <div class="card-fallback-art" aria-hidden="true"><div class="fallback-emblem" id="ch-m-emblem"></div></div>
+                  <img class="modal-img" id="ch-m-img" alt="" />
+                  <div class="card-media-scrim" aria-hidden="true"></div>
+                  <div class="modal-hero-meta"><span class="card-type-pill" id="ch-m-cat"></span><span class="meta-badge" id="ch-m-date"></span></div>
+                  <button type="button" class="modal-flip-corner-btn hidden" id="ch-m-flip-btn" title="Reveal Cast / Flip Card (R)" aria-label="Reveal Cast">&#8635;</button>
+                </div>
+                <div class="modal-content">
+                  <div class="modal-title-row">
+                    <div><h2 class="modal-title" id="ch-m-title"></h2><p class="modal-subtitle" id="ch-m-sub"></p></div>
+                    <div class="variant-toggle hidden" id="ch-m-variants" role="group" aria-label="Era variant"></div>
+                    <div class="card-badges"><span class="meta-badge inst-medium-badge hidden" id="ch-m-medium"></span><span class="meta-badge" id="ch-m-sector"></span><span class="meta-badge" id="ch-m-status"></span></div>
+                  </div>
+                  <p class="modal-briefing" id="ch-m-brief"></p>
+                  <div class="modal-grid">
+                    <div class="modal-panel"><span class="intel-label" id="ch-m-ilabel"></span><span class="intel-value" id="ch-m-ival"></span></div>
+                    <div class="modal-panel"><span class="intel-label">${cfg.modalAppearancesLabel || "KEY REFERENCES"}</span><div class="chip-row" id="ch-m-chips"></div></div>
+                  </div>
+                  <div class="modal-connections-wrap"><span class="intel-label">${cfg.modalConnectionsLabel || "CONNECTED ENTRIES"}</span><div class="chip-row" id="ch-m-conns"></div></div>
+                  <details class="field-notes-wrap" id="ch-m-notes-wrap">
+                    <summary class="field-notes-toggle"><span>FIELD NOTES</span><span class="mono-label" id="ch-m-notes-status"></span></summary>
+                    <div class="field-notes-body">
+                      <textarea id="ch-m-notes" class="field-notes-input" rows="3" placeholder="Record local field observations for this dossier..."></textarea>
+                      <div class="field-notes-actions">
+                        <button type="button" class="util-btn" id="ch-m-notes-export">EXPORT NOTES</button>
+                      </div>
+                    </div>
+                  </details>
+                  <div class="modal-actions-bar">
+                    <div class="modal-nav-group">
+                      <button class="util-btn" id="ch-m-prev">&larr; PREV</button>
+                      <button class="util-btn" id="ch-m-next">NEXT &rarr;</button>
+                    </div>
+                    <div class="modal-nav-group">
+                      <button type="button" class="util-btn inst-modal-open-archive hidden" id="ch-m-open-archive">OPEN ARCHIVE &rarr;</button>
+                      <button class="util-btn hidden" id="ch-m-lens" aria-pressed="false">&#9678; LENS (0)</button>
+                      <button class="util-btn" id="ch-m-compare">COMPARE</button>
+                      <button class="util-btn" id="ch-m-pin" aria-pressed="false">&#9733; PIN</button>
+                      <button class="util-btn" id="ch-m-share">COPY SHARE LINK</button>
+                    </div>
                   </div>
                 </div>
-              </details>
-              <div class="modal-actions-bar">
-                <div class="modal-nav-group">
-                  <button class="util-btn" id="ch-m-prev">&larr; PREV</button>
-                  <button class="util-btn" id="ch-m-next">NEXT &rarr;</button>
+              </div>
+              <div class="modal-card modal-card-back" id="ch-modal-back" aria-hidden="true">
+                <div class="modal-back-head">
+                  <span class="card-type-pill modal-back-pill">REAL-WORLD DOSSIER</span>
+                  <div class="modal-back-head-actions">
+                    <button type="button" class="util-btn modal-unflip-btn" id="ch-m-unflip-btn" title="Back to Character (R)">&#8635; BACK TO CHARACTER (R)</button>
+                    <button type="button" class="modal-close modal-back-close" id="ch-modal-back-close" aria-label="Close">&times;</button>
+                  </div>
                 </div>
-                <div class="modal-nav-group">
-                  <button type="button" class="util-btn inst-modal-open-archive hidden" id="ch-m-open-archive">OPEN ARCHIVE &rarr;</button>
-                  <button class="util-btn hidden" id="ch-m-lens" aria-pressed="false">&#9678; LENS (0)</button>
-                  <button class="util-btn" id="ch-m-compare">COMPARE</button>
-                  <button class="util-btn" id="ch-m-pin" aria-pressed="false">&#9733; PIN</button>
-                  <button class="util-btn" id="ch-m-share">COPY SHARE LINK</button>
-                </div>
+                <div class="modal-flip-actor-tabs hidden" id="ch-m-flip-tabs" role="tablist" aria-label="Cast Portrayals"></div>
+                <div class="modal-back-body" id="ch-m-back-body"></div>
               </div>
             </div>
           </div>
@@ -413,6 +453,8 @@
             <div class="shortcut-row"><span>Previous / Next Card</span><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd></span></div>
             <div class="shortcut-row"><span>First / Last Card</span><span><kbd>Home</kbd> <kbd>End</kbd></span></div>
             <div class="shortcut-row"><span>Open / View Active Dossier</span><span><kbd>Enter</kbd> <kbd>V</kbd> <kbd>O</kbd></span></div>
+            <div class="shortcut-row"><span>Toggle Lens Intel (Dossier Open)</span><span><kbd>Enter</kbd> <kbd>L</kbd></span></div>
+            <div class="shortcut-row"><span>Reveal Cast / Flip Card (Dossier Open)</span><span><kbd>R</kbd></span></div>
             <div class="shortcut-row"><span>Board: Focus / Unfocus Card</span><span><kbd>F</kbd></span></div>
             <div class="shortcut-row"><span>Board: Zoom In / Out / Fit All</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
             <div class="shortcut-row"><span>Board: Toggle Full Screen</span><span><kbd>M</kbd></span></div>
@@ -423,6 +465,7 @@
         </div>
       </div>
       <div class="hud-toast" id="ch-toast" role="status" aria-live="polite"></div>
+      <button type="button" class="back-to-top-btn" id="ch-back-to-top" aria-label="Back to top">&#8593; TOP</button>
     `;
   }
 
@@ -488,6 +531,8 @@
     let pinnedOnly = false;
     let modalEntry = null;
     let filmModalState = null;
+    let modalCastMatches = [];
+    let activeFlipCastIdx = 0;
     let boardFullscreen = false;
     let hoveredBoardIdx = null;
     let drawerCloseTimer = null;
@@ -499,8 +544,50 @@
     let boardPosMap = {};
     let focusedBoardNodeId = null;
     let activeBoardBranch = null;
+    let boardLayout = "network";
+    let lensLayout = (() => {
+      try {
+        const saved = localStorage.getItem(`${prefix}:lensLayout`);
+        return ["compact", "list", "grid"].includes(saved) ? saved : "list";
+      } catch {
+        return "list";
+      }
+    })();
     const selectedVariants = {};
     const prevValues = { days: "", hours: "", minutes: "", seconds: "" };
+
+    function getBoardPosKey(showId, layout) {
+      return `${prefix}:boardpos:${showId}:${layout}`;
+    }
+
+    function loadBoardCustomPositions(showId, layout) {
+      if (!showId) return {};
+      try {
+        const raw = localStorage.getItem(getBoardPosKey(showId, layout));
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveBoardCustomPositions(showId, layout, map) {
+      if (!showId) return;
+      try {
+        if (!map || !Object.keys(map).length) {
+          localStorage.removeItem(getBoardPosKey(showId, layout));
+        } else {
+          localStorage.setItem(getBoardPosKey(showId, layout), JSON.stringify(map));
+        }
+      } catch {}
+    }
+
+    function syncBoardResetPosButton() {
+      const btn = $("ch-board-reset-pos");
+      if (!btn) return;
+      const saved = activeItem ? loadBoardCustomPositions(activeItem.id, boardLayout) : {};
+      btn.classList.toggle("hidden", Object.keys(saved).length === 0);
+    }
 
     function resolveEntry(d) {
       if (!d || !d.variants || !d.variants.length) return d;
@@ -620,6 +707,140 @@
       saveWatchlistSet(set);
       renderDirectory();
       playTone(set.has(showId) ? 660 : 480, 0.045, "triangle", 0.03);
+    }
+
+    // Phase 7: Custom User Watchlists
+    let activeCustomWatchlistId = null;
+    let watchlistCreateOpen = false;
+    let watchlistModalShowId = null;
+
+    function getCustomWatchlists() {
+      try {
+        const raw = localStorage.getItem(`${prefix}:watchlists`);
+        const arr = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(arr)) return [];
+        return arr
+          .filter((w) => w && typeof w === "object" && w.id && w.name)
+          .map((w) => ({
+            id: String(w.id),
+            name: String(w.name),
+            items: Array.isArray(w.items) ? Array.from(new Set(w.items.map(String))) : [],
+          }));
+      } catch {
+        return [];
+      }
+    }
+
+    function saveCustomWatchlists(lists) {
+      try {
+        localStorage.setItem(`${prefix}:watchlists`, JSON.stringify(lists));
+      } catch {}
+    }
+
+    function isShowInAnyCustomWatchlist(showId) {
+      if (!showId) return false;
+      return getCustomWatchlists().some((w) => w.items.includes(showId));
+    }
+
+    function updateHeaderWatchlistBtn(showId) {
+      const btn = $("ch-btn-watchlist");
+      if (!btn) return;
+      const inList = isShowInAnyCustomWatchlist(showId);
+      btn.classList.toggle("is-in-list", inList);
+      btn.textContent = inList ? "★ IN LIST" : "+ WATCHLIST";
+    }
+
+    function createCustomWatchlist(name, initialShowId = null) {
+      const trimmed = String(name || "").trim();
+      if (!trimmed) return null;
+      const lists = getCustomWatchlists();
+      const id = `wl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const entry = {
+        id,
+        name: trimmed,
+        items: initialShowId ? [initialShowId] : [],
+      };
+      lists.push(entry);
+      saveCustomWatchlists(lists);
+      return entry;
+    }
+
+    function deleteCustomWatchlist(watchlistId) {
+      const lists = getCustomWatchlists().filter((w) => w.id !== watchlistId);
+      saveCustomWatchlists(lists);
+      if (activeCustomWatchlistId === watchlistId) activeCustomWatchlistId = null;
+      if (activeItem) updateHeaderWatchlistBtn(activeItem.id);
+      renderDirectory();
+      playTone(460, 0.045, "triangle", 0.03);
+    }
+
+    function toggleShowInCustomWatchlist(watchlistId, showId) {
+      const lists = getCustomWatchlists();
+      const target = lists.find((w) => w.id === watchlistId);
+      if (!target) return false;
+      const idx = target.items.indexOf(showId);
+      let added = false;
+      if (idx === -1) {
+        target.items.push(showId);
+        added = true;
+      } else {
+        target.items.splice(idx, 1);
+      }
+      saveCustomWatchlists(lists);
+      if (activeItem && activeItem.id === showId) updateHeaderWatchlistBtn(showId);
+      renderDirectory();
+      playTone(added ? 660 : 480, 0.045, "triangle", 0.03);
+      return added;
+    }
+
+    function renderWatchlistModalList() {
+      const listEl = $("ch-watchlist-modal-list");
+      if (!listEl || !watchlistModalShowId) return;
+      const lists = getCustomWatchlists();
+      listEl.innerHTML = "";
+      if (!lists.length) {
+        const empty = document.createElement("p");
+        empty.className = "mono-label watchlist-modal-empty";
+        empty.textContent = "No custom watchlists yet. Create one below.";
+        listEl.appendChild(empty);
+        return;
+      }
+      lists.forEach((wl) => {
+        const checked = wl.items.includes(watchlistModalShowId);
+        const row = document.createElement("label");
+        row.className = `watchlist-check-row${checked ? " is-checked" : ""}`;
+        row.innerHTML = `
+          <input type="checkbox" class="watchlist-check-input"${checked ? " checked" : ""} />
+          <span class="watchlist-check-name">${esc(wl.name)}</span>
+          <span class="mono-label watchlist-check-count">${wl.items.length}</span>
+        `;
+        const cb = row.querySelector("input");
+        cb.addEventListener("change", () => {
+          toggleShowInCustomWatchlist(wl.id, watchlistModalShowId);
+          renderWatchlistModalList();
+        });
+        listEl.appendChild(row);
+      });
+    }
+
+    function openWatchlistModal(showId) {
+      const modal = $("ch-watchlist-modal");
+      if (!modal || !showId) return;
+      watchlistModalShowId = showId;
+      const showsMap = getAllShowsMap();
+      const catEntry = (cfg.catalog || []).find((c) => c.id === showId);
+      const title = (showsMap[showId] && showsMap[showId].title) || (catEntry && catEntry.title) || showId;
+      if ($("ch-watchlist-modal-title")) $("ch-watchlist-modal-title").textContent = title;
+      if ($("ch-wl-modal-input")) $("ch-wl-modal-input").value = "";
+      renderWatchlistModalList();
+      modal.classList.remove("hidden");
+      playTone(580, 0.05, "triangle", 0.03);
+    }
+
+    function closeWatchlistModal() {
+      const modal = $("ch-watchlist-modal");
+      if (modal) modal.classList.add("hidden");
+      watchlistModalShowId = null;
     }
 
     // Recent dossiers (Continue Briefing)
@@ -966,6 +1187,12 @@
       if ($("ch-credits-modal") && !$("ch-credits-modal").classList.contains("hidden")) {
         renderCreditsModalContent();
       }
+      const flipFollowBtn = $("ch-m-flip-follow");
+      if (flipFollowBtn && flipFollowBtn.dataset.personId === personId) {
+        flipFollowBtn.classList.toggle("is-following", willFollow);
+        flipFollowBtn.setAttribute("aria-pressed", String(willFollow));
+        flipFollowBtn.innerHTML = willFollow ? "&#9733; FOLLOWING" : "&#9734; FOLLOW";
+      }
       playTone(willFollow ? 680 : 480, 0.05, "triangle", 0.03);
       return willFollow;
     }
@@ -1158,6 +1385,16 @@
     let pickerStatus = "all";
     let pickerSort = "default";
     let pickerQuery = "";
+    let activeDirFolder = "all";
+    let folderShelfView = false;
+    const collapsedFolderShelves = new Set();
+
+    function itemMatchesFolder(c, folder) {
+      if (!c || !folder) return false;
+      if (Array.isArray(c.folders) && c.folders.includes(folder.id)) return true;
+      if (Array.isArray(folder.tags) && Array.isArray(c.tags) && c.tags.some((t) => folder.tags.includes(t))) return true;
+      return false;
+    }
 
     function getCatalogStatusInfo(c) {
       const item = (cfg.items || {})[c.id];
@@ -1215,6 +1452,7 @@
       const statusInfo = getCatalogStatusInfo(c);
       const trailer = getCatalogTrailer(c);
       const isWatched = getWatchlistSet().has(c.id);
+      const inCustomList = isShowInAnyCustomWatchlist(c.id);
       const tile = document.createElement("article");
       tile.className = `show-tile${activeItem && activeItem.id === c.id ? " is-current" : ""}`;
       const medLabel = c.isExternal ? "FILM // STANDALONE" : c.medium === "film" ? "FILM" : c.medium === "tv" ? "TV SERIES" : c.medium === "universe" ? "UNIVERSE" : "NEWS DESK";
@@ -1239,6 +1477,7 @@
             <button type="button" class="util-btn show-tile-open">${openLabel}</button>
             ${trailer ? `<button type="button" class="util-btn show-tile-trailer" title="Watch Trailer">&#9654; TRAILER</button>` : ""}
             <button type="button" class="util-btn show-tile-share" title="Copy shareable link">SHARE</button>
+            <button type="button" class="util-btn show-tile-watchlist-btn${inCustomList ? " is-in-list" : ""}" title="Manage Custom Watchlists">${inCustomList ? "&#9733; IN LIST" : "+ WATCHLIST"}</button>
             <button type="button" class="util-btn show-tile-watch${isWatched ? " is-watched" : ""}" aria-pressed="${isWatched}" title="${isWatched ? "Remove from Watchlist" : "Add to Watchlist"}">${isWatched ? "&#9733;" : "&#9734;"}</button>
           </div>
         </div>
@@ -1273,6 +1512,11 @@
         const url = c.isExternal && c.externalUrl ? c.externalUrl : buildShareUrl(c.id);
         copyShareUrl(url, `${c.title} LINK COPIED`);
         playTone(580, 0.04, "sine", 0.03);
+      });
+
+      tile.querySelector(".show-tile-watchlist-btn").addEventListener("click", (e) => {
+        e.stopPropagation();
+        openWatchlistModal(c.id);
       });
 
       tile.querySelector(".show-tile-watch").addEventListener("click", (e) => {
@@ -1316,7 +1560,7 @@
           <h3 class="spotlight-title">${esc(featured.title)}</h3>
           <p class="spotlight-desc">${esc(featured.subtitle)}</p>
           <div class="spotlight-actions">
-            <button type="button" class="btn-primary spotlight-open">OPEN DOSSIER</button>
+            <button type="button" class="util-btn show-tile-open spotlight-open">OPEN DOSSIER</button>
             ${trailer ? `<button type="button" class="util-btn spotlight-trailer">&#9654; WATCH TRAILER</button>` : ""}
             <button type="button" class="util-btn spotlight-share">SHARE LINK</button>
           </div>
@@ -1346,13 +1590,34 @@
       body.innerHTML = "";
       const q = pickerQuery.trim().toLowerCase();
       const isHubHomeBody = body === $("ch-home-body");
-      const matches = (cfg.catalog || []).filter((c) => {
+      const folders = Array.isArray(cfg.folders)
+        ? [...cfg.folders].sort((a, b) => String(a.label || a.id).localeCompare(String(b.label || b.id)))
+        : [];
+      const customWatchlists = [...getCustomWatchlists()].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+      const activeWl = activeCustomWatchlistId
+        ? customWatchlists.find((w) => w.id === activeCustomWatchlistId) || null
+        : null;
+      if (activeCustomWatchlistId && !activeWl) activeCustomWatchlistId = null;
+
+      const baseMatches = (cfg.catalog || []).filter((c) => {
         const mMed = pickerMedium === "all" || c.medium === pickerMedium;
         const statusInfo = getCatalogStatusInfo(c);
         const mStat = pickerStatus === "all" || statusInfo.kind === pickerStatus;
         const mQ = !q || c.title.toLowerCase().includes(q) || c.subtitle.toLowerCase().includes(q) || (c.tags || []).some((t) => t.toLowerCase().includes(q));
         return mMed && mStat && mQ;
       });
+
+      let matches = baseMatches;
+      if (activeWl) {
+        const wlSet = new Set(activeWl.items);
+        matches = matches.filter((c) => wlSet.has(c.id));
+      }
+      if (folders.length && activeDirFolder !== "all") {
+        const folderObj = folders.find((f) => f.id === activeDirFolder);
+        if (folderObj) {
+          matches = matches.filter((c) => itemMatchesFolder(c, folderObj));
+        }
+      }
 
       if (pickerSort === "asc") {
         matches.sort((a, b) => a.title.localeCompare(b.title));
@@ -1399,8 +1664,152 @@
         });
       }
 
+      // Custom User Watchlists Strip (Hub Home when search is empty)
+      if (isHubHomeBody && !q) {
+        const wlStrip = document.createElement("section");
+        wlStrip.className = "picker-lane watchlist-strip";
+        wlStrip.innerHTML = `
+          <div class="watchlist-strip-head">
+            <div class="picker-lane-head">
+              <h3 class="picker-lane-title">MY WATCHLISTS</h3>
+              <span class="mono-label picker-lane-count">${customWatchlists.length}</span>
+            </div>
+            <button type="button" class="util-btn" id="ch-watchlist-new-btn">+ NEW WATCHLIST</button>
+          </div>
+          <div class="watchlist-create-row${watchlistCreateOpen ? "" : " hidden"}" id="ch-watchlist-create-row">
+            <input type="text" id="ch-watchlist-name-input" class="search-input" placeholder="Watchlist name..." maxlength="48" />
+            <button type="button" class="util-btn" id="ch-watchlist-save-btn">SAVE</button>
+          </div>
+          <div class="watchlist-pills-row"></div>
+        `;
+        const pillsRow = wlStrip.querySelector(".watchlist-pills-row");
+        if (!customWatchlists.length) {
+          const hint = document.createElement("span");
+          hint.className = "mono-label watchlist-empty-hint";
+          hint.textContent = "Create a custom watchlist to group shows & films.";
+          pillsRow.appendChild(hint);
+        } else {
+          customWatchlists.forEach((wl) => {
+            const isActive = activeCustomWatchlistId === wl.id;
+            const pill = document.createElement("div");
+            pill.className = `watchlist-pill${isActive ? " active" : ""}`;
+            pill.dataset.watchlist = wl.id;
+            pill.setAttribute("role", "button");
+            pill.setAttribute("tabindex", "0");
+            pill.setAttribute("aria-pressed", String(isActive));
+            pill.innerHTML = `
+              <span class="watchlist-pill-name">${esc(wl.name)}</span>
+              <span class="mono-label watchlist-pill-count">${wl.items.length}</span>
+              <button type="button" class="watchlist-del-btn" aria-label="Delete ${esc(wl.name)}" title="Delete watchlist">&times;</button>
+            `;
+            const toggleFilter = () => {
+              activeCustomWatchlistId = activeCustomWatchlistId === wl.id ? null : wl.id;
+              renderDirectory();
+              playTone(540, 0.04, "triangle", 0.03);
+            };
+            pill.addEventListener("click", toggleFilter);
+            pill.addEventListener("keydown", (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                toggleFilter();
+              }
+            });
+            pill.querySelector(".watchlist-del-btn").addEventListener("click", (e) => {
+              e.stopPropagation();
+              deleteCustomWatchlist(wl.id);
+            });
+            pillsRow.appendChild(pill);
+          });
+        }
+
+        const newBtn = wlStrip.querySelector("#ch-watchlist-new-btn");
+        const createRow = wlStrip.querySelector("#ch-watchlist-create-row");
+        const nameInput = wlStrip.querySelector("#ch-watchlist-name-input");
+        const saveBtn = wlStrip.querySelector("#ch-watchlist-save-btn");
+
+        const submitNewWatchlist = () => {
+          const created = createCustomWatchlist(nameInput.value);
+          if (!created) return;
+          watchlistCreateOpen = false;
+          renderDirectory();
+          playTone(660, 0.05, "triangle", 0.035);
+        };
+
+        newBtn.addEventListener("click", () => {
+          watchlistCreateOpen = !watchlistCreateOpen;
+          createRow.classList.toggle("hidden", !watchlistCreateOpen);
+          if (watchlistCreateOpen) nameInput.focus();
+        });
+        saveBtn.addEventListener("click", submitNewWatchlist);
+        nameInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            submitNewWatchlist();
+          } else if (e.key === "Escape") {
+            e.stopPropagation();
+            watchlistCreateOpen = false;
+            createRow.classList.add("hidden");
+          }
+        });
+
+        body.appendChild(wlStrip);
+      }
+
+      // Curated Genre Folders Bar
+      if (folders.length) {
+        const folderBar = document.createElement("div");
+        folderBar.className = "dir-folder-bar";
+        if (isHubHomeBody) folderBar.id = "ch-dir-folder-bar";
+
+        const allBtn = document.createElement("button");
+        allBtn.type = "button";
+        allBtn.className = `util-btn dir-folder-pill${activeDirFolder === "all" ? " active" : ""}`;
+        allBtn.dataset.folder = "all";
+        allBtn.innerHTML = `<span>ALL FOLDERS</span><span class="dir-folder-count">${baseMatches.length}</span>`;
+        allBtn.addEventListener("click", () => {
+          activeDirFolder = "all";
+          renderDirectory();
+          playTone(540, 0.04, "triangle", 0.03);
+        });
+        folderBar.appendChild(allBtn);
+
+        folders.forEach((f) => {
+          const count = baseMatches.filter((c) => itemMatchesFolder(c, f)).length;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `util-btn dir-folder-pill${activeDirFolder === f.id ? " active" : ""}`;
+          btn.dataset.folder = f.id;
+          btn.innerHTML = `<span>${esc(f.label)}</span><span class="dir-folder-count">${count}</span>`;
+          btn.addEventListener("click", () => {
+            activeDirFolder = f.id;
+            renderDirectory();
+            playTone(560, 0.04, "triangle", 0.03);
+          });
+          folderBar.appendChild(btn);
+        });
+
+        if (activeDirFolder === "all") {
+          const shelfBtn = document.createElement("button");
+          shelfBtn.type = "button";
+          shelfBtn.className = `util-btn dir-folder-view-btn${folderShelfView ? " active" : ""}`;
+          shelfBtn.setAttribute("aria-pressed", String(folderShelfView));
+          shelfBtn.textContent = "FOLDER SHELVES";
+          shelfBtn.addEventListener("click", () => {
+            folderShelfView = !folderShelfView;
+            renderDirectory();
+            playTone(600, 0.04, "triangle", 0.03);
+          });
+          folderBar.appendChild(shelfBtn);
+        }
+
+        body.appendChild(folderBar);
+      }
+
       if (!matches.length && !dossierMatches.length && !peopleMatches.length) {
-        body.innerHTML = `<p class="mono-label picker-empty">No matching shows, films, people, or dossiers found.</p>`;
+        const emptyEl = document.createElement("p");
+        emptyEl.className = "mono-label picker-empty";
+        emptyEl.textContent = "No matching shows, films, people, or dossiers found.";
+        body.appendChild(emptyEl);
         return;
       }
 
@@ -1438,8 +1847,70 @@
         }
       }
 
-      const useSwimlanes = !q && pickerStatus === "all" && pickerSort === "default";
-      if (useSwimlanes) {
+      const showFolderShelves = activeDirFolder === "all" && folderShelfView && folders.length > 0 && !q;
+      const useSwimlanes = !q && pickerStatus === "all" && pickerSort === "default" && activeDirFolder === "all" && !activeCustomWatchlistId && !showFolderShelves;
+
+      if (showFolderShelves) {
+        const assignedIds = new Set();
+        folders.forEach((f) => {
+          const shelfItems = matches.filter((c) => itemMatchesFolder(c, f));
+          if (!shelfItems.length) return;
+          shelfItems.forEach((c) => assignedIds.add(c.id));
+          const isCollapsed = collapsedFolderShelves.has(f.id);
+          const shelf = document.createElement("section");
+          shelf.className = `picker-lane folder-shelf${isCollapsed ? " is-collapsed" : ""}`;
+          shelf.dataset.folder = f.id;
+          shelf.innerHTML = `
+            <button type="button" class="folder-shelf-head" aria-expanded="${!isCollapsed}">
+              <span class="folder-shelf-chevron" aria-hidden="true">${isCollapsed ? "&#9656;" : "&#9662;"}</span>
+              <span class="picker-lane-title">${esc(f.label)}</span>
+              <span class="mono-label picker-lane-count">${shelfItems.length}</span>
+            </button>
+            <div class="folder-shelf-collapse"><div class="show-grid folder-shelf-grid"></div></div>
+          `;
+          const headBtn = shelf.querySelector(".folder-shelf-head");
+          const grid = shelf.querySelector(".folder-shelf-grid");
+          shelfItems.forEach((c) => grid.appendChild(buildShowTile(c)));
+          headBtn.addEventListener("click", () => {
+            if (collapsedFolderShelves.has(f.id)) collapsedFolderShelves.delete(f.id);
+            else collapsedFolderShelves.add(f.id);
+            const nowCollapsed = collapsedFolderShelves.has(f.id);
+            shelf.classList.toggle("is-collapsed", nowCollapsed);
+            headBtn.setAttribute("aria-expanded", String(!nowCollapsed));
+            headBtn.querySelector(".folder-shelf-chevron").innerHTML = nowCollapsed ? "&#9656;" : "&#9662;";
+            playTone(500, 0.035, "triangle", 0.025);
+          });
+          body.appendChild(shelf);
+        });
+
+        const unfoldered = matches.filter((c) => !assignedIds.has(c.id));
+        if (unfoldered.length) {
+          const isCollapsed = collapsedFolderShelves.has("__other__");
+          const shelf = document.createElement("section");
+          shelf.className = `picker-lane folder-shelf${isCollapsed ? " is-collapsed" : ""}`;
+          shelf.dataset.folder = "__other__";
+          shelf.innerHTML = `
+            <button type="button" class="folder-shelf-head" aria-expanded="${!isCollapsed}">
+              <span class="folder-shelf-chevron" aria-hidden="true">${isCollapsed ? "&#9656;" : "&#9662;"}</span>
+              <span class="picker-lane-title">OTHER ARCHIVES</span>
+              <span class="mono-label picker-lane-count">${unfoldered.length}</span>
+            </button>
+            <div class="folder-shelf-collapse"><div class="show-grid folder-shelf-grid"></div></div>
+          `;
+          const headBtn = shelf.querySelector(".folder-shelf-head");
+          const grid = shelf.querySelector(".folder-shelf-grid");
+          unfoldered.forEach((c) => grid.appendChild(buildShowTile(c)));
+          headBtn.addEventListener("click", () => {
+            if (collapsedFolderShelves.has("__other__")) collapsedFolderShelves.delete("__other__");
+            else collapsedFolderShelves.add("__other__");
+            const nowCollapsed = collapsedFolderShelves.has("__other__");
+            shelf.classList.toggle("is-collapsed", nowCollapsed);
+            headBtn.setAttribute("aria-expanded", String(!nowCollapsed));
+            headBtn.querySelector(".folder-shelf-chevron").innerHTML = nowCollapsed ? "&#9656;" : "&#9662;";
+          });
+          body.appendChild(shelf);
+        }
+      } else if (useSwimlanes) {
         if (isHubHomeBody) {
           const recents = getRecentDossiers().filter((r) => {
             const item = (cfg.items || {})[r.showId];
@@ -1615,6 +2086,7 @@
       if ($("ch-hub-back-btn")) $("ch-hub-back-btn").classList.add("hidden");
       if ($("ch-open-trailer")) $("ch-open-trailer").classList.add("hidden");
       if ($("ch-btn-credits")) $("ch-btn-credits").classList.add("hidden");
+      if ($("ch-btn-watchlist")) $("ch-btn-watchlist").classList.add("hidden");
       if ($("ch-share-show")) $("ch-share-show").classList.add("hidden");
       if ($("ch-parent-series-wrap")) $("ch-parent-series-wrap").classList.add("hidden");
       if ($("ch-open-about")) $("ch-open-about").classList.remove("hidden");
@@ -1704,6 +2176,37 @@
     if ($("ch-about-modal")) {
       $("ch-about-modal").addEventListener("click", (e) => {
         if (e.target === $("ch-about-modal")) $("ch-about-modal").classList.add("hidden");
+      });
+    }
+
+    if ($("ch-btn-watchlist")) {
+      $("ch-btn-watchlist").addEventListener("click", () => {
+        if (activeItem) openWatchlistModal(activeItem.id);
+      });
+    }
+    if ($("ch-watchlist-close")) $("ch-watchlist-close").addEventListener("click", closeWatchlistModal);
+    if ($("ch-watchlist-modal")) {
+      $("ch-watchlist-modal").addEventListener("click", (e) => {
+        if (e.target === $("ch-watchlist-modal")) closeWatchlistModal();
+      });
+    }
+    if ($("ch-wl-modal-create") && $("ch-wl-modal-input")) {
+      const submitModalWatchlist = () => {
+        if (!watchlistModalShowId) return;
+        const created = createCustomWatchlist($("ch-wl-modal-input").value, watchlistModalShowId);
+        if (!created) return;
+        $("ch-wl-modal-input").value = "";
+        renderWatchlistModalList();
+        if (activeItem && activeItem.id === watchlistModalShowId) updateHeaderWatchlistBtn(watchlistModalShowId);
+        renderDirectory();
+        playTone(660, 0.05, "triangle", 0.035);
+      };
+      $("ch-wl-modal-create").addEventListener("click", submitModalWatchlist);
+      $("ch-wl-modal-input").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          submitModalWatchlist();
+        }
       });
     }
 
@@ -2711,7 +3214,7 @@
       if (!canvasEl || !pos) return;
       const viewW = canvasEl.clientWidth || 960;
       const viewH = canvasEl.clientHeight || 520;
-      const targetScale = Math.min(BOARD_MAX_SCALE, 1.55);
+      const targetScale = Math.min(BOARD_MAX_SCALE, 1.8);
       boardScale = targetScale;
       boardPanX = viewW / 2 - pos.x * targetScale;
       boardPanY = viewH / 2 - pos.y * targetScale;
@@ -2768,34 +3271,162 @@
         }
       }
 
-      const width = Math.max(760, canvasEl.clientWidth || 960);
-      const maxCols = boardFullscreen ? 6 : 4;
-      const cols = Math.max(3, Math.min(maxCols, Math.floor(width / 235)));
-      const cellW = width / cols;
-      const cellH = 224;
-      const rows = Math.ceil(entries.length / cols);
-      const minH = boardFullscreen ? Math.max(520, canvasEl.clientHeight || 640) : 520;
-      const totalH = Math.max(minH, rows * cellH + 80);
-      if (boardFullscreen) {
-        canvasEl.style.height = "";
-      } else {
-        canvasEl.style.height = `${totalH}px`;
+      const layoutBarEl = $("ch-board-layout-bar");
+      if (layoutBarEl) {
+        layoutBarEl.querySelectorAll(".board-layout-pill").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.layout === boardLayout);
+        });
       }
-      surfaceEl.style.width = `${width}px`;
-      surfaceEl.style.height = `${totalH}px`;
-      svgEl.setAttribute("viewBox", `0 0 ${width} ${totalH}`);
+      syncBoardResetPosButton();
+
+      const baseWidth = Math.max(760, canvasEl.clientWidth || 960);
+      const minH = boardFullscreen ? Math.max(520, canvasEl.clientHeight || 640) : 520;
+      let width = baseWidth;
+      let totalH = minH;
 
       const posMap = {};
       boardPosMap = posMap;
       const nodeEls = {};
 
+      if (boardLayout === "timeline") {
+        const sortedPairs = entries
+          .map((d, idx) => ({
+            d,
+            idx,
+            order: Number.isFinite(d.chronologyOrder) ? d.chronologyOrder : (d.minSeason || 1) * 1000 + idx,
+          }))
+          .sort((a, b) => a.order - b.order || a.idx - b.idx);
+
+        const rowKeyFor = (d) => {
+          if (branches.length) {
+            const match = branches.find((b) => entryHasBranch(d, b.id));
+            return match ? match.id : "_other";
+          }
+          const sec = getSector(d);
+          if (sec) return sec;
+          return d.type || "other";
+        };
+
+        const rowKeys = [];
+        if (branches.length) {
+          branches.forEach((b) => {
+            if (entries.some((d) => entryHasBranch(d, b.id))) rowKeys.push(b.id);
+          });
+          if (entries.some((d) => !branches.some((b) => entryHasBranch(d, b.id)))) rowKeys.push("_other");
+        } else {
+          sortedPairs.forEach(({ d }) => {
+            const k = rowKeyFor(d);
+            if (!rowKeys.includes(k)) rowKeys.push(k);
+          });
+        }
+        if (!rowKeys.length) rowKeys.push("_default");
+
+        const padX = 140;
+        const padY = 125;
+        const colStep = 225;
+        const rowStep = 232;
+        width = Math.max(baseWidth, padX * 2 + Math.max(0, sortedPairs.length - 1) * colStep);
+        totalH = Math.max(minH, padY + Math.max(0, rowKeys.length - 1) * rowStep + 125);
+
+        sortedPairs.forEach(({ d }, sIdx) => {
+          const rIdx = Math.max(0, rowKeys.indexOf(rowKeyFor(d)));
+          posMap[d.id] = {
+            x: padX + sIdx * colStep,
+            y: padY + rIdx * rowStep,
+          };
+        });
+      } else if (boardLayout === "columns") {
+        const groups = {};
+        entries.forEach((d) => {
+          const k = d.type || "other";
+          if (!groups[k]) groups[k] = [];
+          groups[k].push(d);
+        });
+        const catOrder = (activeItem && Array.isArray(activeItem.categories) ? activeItem.categories : [])
+          .filter((c) => c.id !== "all")
+          .map((c) => c.id);
+        const colKeys = [];
+        catOrder.forEach((id) => {
+          if (groups[id] && groups[id].length) colKeys.push(id);
+        });
+        Object.keys(groups).forEach((k) => {
+          if (!colKeys.includes(k)) colKeys.push(k);
+        });
+
+        const padX = 135;
+        const padY = 120;
+        const colW = 240;
+        const rowH = 224;
+        const maxColLen = colKeys.reduce((m, k) => Math.max(m, groups[k].length), 0);
+        width = Math.max(baseWidth, padX * 2 + Math.max(0, colKeys.length - 1) * colW);
+        totalH = Math.max(minH, padY + Math.max(0, maxColLen - 1) * rowH + 120);
+
+        colKeys.forEach((k, cIdx) => {
+          groups[k].forEach((d, rIdx) => {
+            posMap[d.id] = {
+              x: padX + cIdx * colW,
+              y: padY + rIdx * rowH,
+            };
+          });
+        });
+      } else if (boardLayout === "ring") {
+        const n = entries.length;
+        if (n <= 1) {
+          totalH = minH;
+          if (n === 1) posMap[entries[0].id] = { x: width / 2, y: totalH / 2 };
+        } else {
+          const minCirc = n * 225;
+          const rx = Math.max(280, baseWidth * 0.36, (minCirc / (Math.PI * 2)) * 1.18);
+          const ry = Math.max(205, minH * 0.36, (minCirc / (Math.PI * 2)) * 0.85);
+          width = Math.max(baseWidth, Math.ceil(rx * 2 + 260));
+          totalH = Math.max(minH, Math.ceil(ry * 2 + 250));
+          const cx = width / 2;
+          const cy = totalH / 2;
+          entries.forEach((d, idx) => {
+            const angle = (idx / n) * Math.PI * 2 - Math.PI / 2;
+            posMap[d.id] = {
+              x: cx + Math.cos(angle) * rx,
+              y: cy + Math.sin(angle) * ry,
+            };
+          });
+        }
+      } else {
+        const maxCols = boardFullscreen ? 6 : 4;
+        const cols = Math.max(3, Math.min(maxCols, Math.floor(width / 235)));
+        const cellW = width / cols;
+        const cellH = 224;
+        const rows = Math.ceil(entries.length / cols);
+        totalH = Math.max(minH, rows * cellH + 80);
+        entries.forEach((d, idx) => {
+          const col = idx % cols;
+          const row = Math.floor(idx / cols);
+          const staggerY = col % 2 === 1 ? 26 : 0;
+          posMap[d.id] = {
+            x: col * cellW + cellW / 2,
+            y: row * cellH + 115 + staggerY,
+          };
+        });
+      }
+
+      const customPositions = activeItem ? loadBoardCustomPositions(activeItem.id, boardLayout) : {};
+      entries.forEach((d) => {
+        const saved = customPositions[d.id];
+        if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+          posMap[d.id] = { x: saved.x, y: saved.y };
+        }
+      });
+
+      if (boardFullscreen) {
+        canvasEl.style.height = "";
+      } else {
+        canvasEl.style.height = `${Math.min(760, totalH)}px`;
+      }
+      surfaceEl.style.width = `${width}px`;
+      surfaceEl.style.height = `${totalH}px`;
+      svgEl.setAttribute("viewBox", `0 0 ${width} ${totalH}`);
+
       entries.forEach((d, idx) => {
-        const col = idx % cols;
-        const row = Math.floor(idx / cols);
-        const staggerY = (col % 2 === 1) ? 26 : 0;
-        const x = col * cellW + cellW / 2;
-        const y = row * cellH + 115 + staggerY;
-        posMap[d.id] = { x, y };
+        const { x, y } = posMap[d.id];
 
         const locked = isLocked(d);
         const node = document.createElement("div");
@@ -2833,7 +3464,8 @@
           function onMove(ev) {
             const rawDx = ev.clientX - startX;
             const rawDy = ev.clientY - startY;
-            if (Math.abs(rawDx) > 4 || Math.abs(rawDy) > 4) nodeMoved = true;
+            if (!nodeMoved && Math.hypot(rawDx, rawDy) > 5) nodeMoved = true;
+            if (!nodeMoved) return;
             posMap[d.id].x = Math.max(-1200, Math.min(width + 1200, origX + rawDx / boardScale));
             posMap[d.id].y = Math.max(-1200, Math.min(totalH + 1200, origY + rawDy / boardScale));
             node.style.left = `${posMap[d.id].x}px`;
@@ -2845,6 +3477,15 @@
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onUp);
+            if (nodeMoved && activeItem) {
+              const saved = loadBoardCustomPositions(activeItem.id, boardLayout);
+              saved[d.id] = {
+                x: Math.round(posMap[d.id].x * 10) / 10,
+                y: Math.round(posMap[d.id].y * 10) / 10,
+              };
+              saveBoardCustomPositions(activeItem.id, boardLayout, saved);
+              syncBoardResetPosButton();
+            }
           }
           window.addEventListener("pointermove", onMove);
           window.addEventListener("pointerup", onUp);
@@ -2853,7 +3494,7 @@
 
         node.addEventListener("click", (e) => {
           e.stopPropagation();
-          if (nodeMoved) return;
+          if (nodeMoved) { nodeMoved = false; return; }
           activeIndex = idx;
           const modalEl = $("ch-modal");
           const drawerOpen = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
@@ -2865,8 +3506,11 @@
         });
         node.addEventListener("keydown", (e) => {
           if (e.key === "Enter" && !locked) {
+            const modalEl = $("ch-modal");
+            const modalOpen = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
+            if (modalOpen || activeIndex !== idx) return;
             e.preventDefault();
-            activeIndex = idx;
+            e.stopPropagation();
             openModal(filteredEntries[idx]);
           }
         });
@@ -2998,8 +3642,114 @@
       const lensPanel = $("ch-lens-panel");
       const lensBtn = $("ch-m-lens");
       if (modalEl) modalEl.classList.remove("is-lens-open");
-      if (lensPanel) lensPanel.classList.add("hidden");
+      if (lensPanel) {
+        lensPanel.classList.add("hidden");
+        lensPanel.classList.remove("is-lens-shown", "is-lens-closing");
+        lensPanel.style.position = "";
+        lensPanel.style.top = "";
+        lensPanel.style.left = "";
+        lensPanel.style.width = "";
+        lensPanel.style.margin = "";
+      }
       if (lensBtn) lensBtn.setAttribute("aria-pressed", "false");
+    }
+
+    function setModalFlipped(flipped) {
+      const modalEl = $("ch-modal");
+      if (!modalEl) return;
+      const isFlipped = Boolean(flipped) && modalCastMatches.length > 0;
+      modalEl.classList.toggle("is-flipped", isFlipped);
+      const frontEl = modalEl.querySelector(".modal-card-front");
+      const backEl = $("ch-modal-back");
+      if (frontEl) frontEl.setAttribute("aria-hidden", isFlipped ? "true" : "false");
+      if (backEl) backEl.setAttribute("aria-hidden", isFlipped ? "false" : "true");
+    }
+
+    function toggleModalFlip() {
+      const modalEl = $("ch-modal");
+      if (!modalEl || !modalCastMatches.length) return;
+      const next = !modalEl.classList.contains("is-flipped");
+      setModalFlipped(next);
+      playTone(next ? 620 : 520, 0.05, "triangle", 0.035);
+    }
+
+    function renderModalBack(dossierTitle = "") {
+      const tabsEl = $("ch-m-flip-tabs");
+      const bodyEl = $("ch-m-back-body");
+      if (!bodyEl) return;
+      if (!modalCastMatches.length) {
+        if (tabsEl) {
+          tabsEl.classList.add("hidden");
+          tabsEl.innerHTML = "";
+        }
+        bodyEl.innerHTML = "";
+        return;
+      }
+      if (activeFlipCastIdx < 0 || activeFlipCastIdx >= modalCastMatches.length) {
+        activeFlipCastIdx = 0;
+      }
+      if (tabsEl) {
+        if (modalCastMatches.length > 1) {
+          tabsEl.classList.remove("hidden");
+          tabsEl.innerHTML = modalCastMatches
+            .map((m, idx) => {
+              const activeCls = idx === activeFlipCastIdx ? " active" : "";
+              const charHint = m.credit.character ? `<span class="modal-flip-tab-char">${esc(m.credit.character)}</span>` : "";
+              return `<button type="button" class="modal-flip-actor-tab${activeCls}" role="tab" aria-selected="${idx === activeFlipCastIdx}" data-cast-idx="${idx}"><span class="modal-flip-tab-name">${esc(m.person.name)}</span>${charHint}</button>`;
+            })
+            .join("");
+          tabsEl.querySelectorAll(".modal-flip-actor-tab").forEach((tab) => {
+            tab.addEventListener("click", () => {
+              const idx = Number(tab.dataset.castIdx);
+              if (!Number.isFinite(idx) || idx === activeFlipCastIdx) return;
+              activeFlipCastIdx = idx;
+              renderModalBack(dossierTitle);
+              playTone(540, 0.035, "sine", 0.025);
+            });
+          });
+        } else {
+          tabsEl.classList.add("hidden");
+          tabsEl.innerHTML = "";
+        }
+      }
+
+      const match = modalCastMatches[activeFlipCastIdx];
+      const { credit, person } = match;
+      const isFollowing = getFollowingSet().has(person.id);
+      const roles = getPersonRoles(person);
+      const characterName = credit.character || dossierTitle || "";
+      const rolesHtml = roles.length
+        ? `<div class="person-roles">${roles.map((r) => `<span class="meta-badge person-role-badge">${esc(r)}</span>`).join("")}</div>`
+        : "";
+
+      bodyEl.innerHTML = `
+        <div class="modal-back-profile">
+          ${renderPersonAvatarHtml(person, "person-avatar-lg modal-back-avatar")}
+          <div class="modal-back-meta">
+            <h2 class="modal-title modal-back-name">${esc(person.name)}</h2>
+            ${rolesHtml}
+            ${characterName ? `<p class="modal-back-portraying"><span class="intel-label">PORTRAYING:</span> <span>${esc(characterName)}</span></p>` : ""}
+          </div>
+        </div>
+        ${person.bio ? `<p class="person-bio modal-back-bio">${esc(person.bio)}</p>` : ""}
+        <div class="modal-back-actions">
+          <button type="button" class="util-btn person-follow-btn${isFollowing ? " is-following" : ""}" id="ch-m-flip-follow" data-person-id="${esc(person.id)}" aria-pressed="${isFollowing}">${isFollowing ? "&#9733; FOLLOWING" : "&#9734; FOLLOW"}</button>
+          <button type="button" class="util-btn modal-flip-profile-btn" id="ch-m-flip-profile">FULL PROFILE &amp; CREDITS &rarr;</button>
+        </div>
+      `;
+
+      const followBtn = $("ch-m-flip-follow");
+      if (followBtn) {
+        followBtn.addEventListener("click", () => {
+          toggleFollowPerson(person.id);
+        });
+      }
+      const profileBtn = $("ch-m-flip-profile");
+      if (profileBtn) {
+        profileBtn.addEventListener("click", () => {
+          openPersonModal(person.id);
+        });
+      }
     }
 
     function openModal(raw, preserveLens = false) {
@@ -3009,6 +3759,36 @@
       modalEntry = raw;
       if (!keepLens) resetLensState();
       recordRecentDossier(activeItem, d);
+
+      // Cast lookup for active dossier
+      const castList = (activeItem && activeItem.credits && Array.isArray(activeItem.credits.cast))
+        ? activeItem.credits.cast
+        : [];
+      modalCastMatches = castList
+        .filter((c) => c && (c.dossierId === d.id || c.dossierId === raw.id))
+        .map((c) => ({ credit: c, person: peopleMap[c.personId] || null }))
+        .filter((m) => m.person);
+      activeFlipCastIdx = 0;
+      if (modalCastMatches.length > 1 && raw.variants && raw.variants.length) {
+        const activeVar = raw.variants.find((v) => v.id === d._variantId);
+        const vTokens = [
+          activeVar && activeVar.label,
+          activeVar && activeVar.id,
+          activeVar && activeVar.eraMatch,
+        ]
+          .filter(Boolean)
+          .map((t) => String(t).toLowerCase());
+        const matchIdx = modalCastMatches.findIndex((m) => {
+          const hay = `${m.credit.character || ""} ${m.credit.role || ""} ${m.credit.variantId || ""}`.toLowerCase();
+          return vTokens.some((tok) => hay.includes(tok));
+        });
+        if (matchIdx !== -1) activeFlipCastIdx = matchIdx;
+      }
+
+      setModalFlipped(false);
+      const flipBtn = $("ch-m-flip-btn");
+      if (flipBtn) flipBtn.classList.toggle("hidden", modalCastMatches.length === 0);
+      renderModalBack(d.title);
 
       const isPinned = getPinnedSet().has(d.id);
       const mp = $("ch-m-pin");
@@ -3037,12 +3817,14 @@
         }
       }
       $("ch-m-emblem").innerHTML = getIcon(d.iconKey);
-      const modalCardEl = $("ch-modal").querySelector(".modal-card");
+      const modalCardEl = $("ch-modal").querySelector(".modal-card-front");
+      const flipInnerEl = $("ch-modal-flip-inner");
+      if (modalCardEl) modalCardEl.classList.toggle("has-cast-flip", modalCastMatches.length > 0);
       const mImg = $("ch-m-img");
       function syncModalOrientation() {
-        if (!modalCardEl) return;
         const isPortrait = mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92;
-        modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
+        if (modalCardEl) modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
+        if (flipInnerEl) flipInnerEl.classList.toggle("is-portrait-modal", isPortrait);
       }
       if (d.image) {
         mImg.onload = syncModalOrientation;
@@ -3050,11 +3832,12 @@
         mImg.alt = d.title;
         mImg.style.objectPosition = d.imagePos || "center top";
         mImg.style.display = "block";
-        mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); };
+        mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); if (flipInnerEl) flipInnerEl.classList.remove("is-portrait-modal"); };
         if (mImg.complete && mImg.naturalWidth) syncModalOrientation();
       } else {
         mImg.style.display = "none";
         if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal");
+        if (flipInnerEl) flipInnerEl.classList.remove("is-portrait-modal");
       }
       $("ch-m-cat").textContent = d.categoryLabel; $("ch-m-date").textContent = d.timelineDate;
       $("ch-m-title").textContent = d.title; $("ch-m-sub").textContent = d.subtitle;
@@ -3116,13 +3899,22 @@
           lensBtn.innerHTML = keepLens ? "&#10005; CLOSE LENS" : `&#9678; LENS (${unlockedLens.length})`;
           lensBtn.setAttribute("aria-pressed", keepLens ? "true" : "false");
           if (keepLens) {
-            lensPanel.classList.remove("hidden");
+            lensPanel.classList.remove("hidden", "is-lens-closing");
+            lensPanel.classList.add("is-lens-shown");
             if ($("ch-modal")) $("ch-modal").classList.add("is-lens-open");
           }
+          lensPanel.dataset.lensLayout = lensLayout;
           lensPanel.innerHTML = `
             <div class="lens-panel-head">
-              <span class="card-type-pill">IN-UNIVERSE LENS</span>
-              <span class="mono-label">${unlockedLens.length} INTEL NODE${unlockedLens.length === 1 ? "" : "S"}</span>
+              <div class="lens-panel-meta">
+                <span class="card-type-pill">IN-UNIVERSE LENS</span>
+                <span class="mono-label">${unlockedLens.length} INTEL NODE${unlockedLens.length === 1 ? "" : "S"}</span>
+              </div>
+              <div class="lens-layout-toggle" role="group" aria-label="Lens card layout">
+                <button type="button" class="lens-layout-btn${lensLayout === "compact" ? " active" : ""}" data-lens-layout="compact" title="Compact list">COMPACT</button>
+                <button type="button" class="lens-layout-btn${lensLayout === "list" ? " active" : ""}" data-lens-layout="list" title="Spacious single-row list">LIST</button>
+                <button type="button" class="lens-layout-btn${lensLayout === "grid" ? " active" : ""}" data-lens-layout="grid" title="2-column grid">GRID</button>
+              </div>
             </div>
             <div class="lens-cards-grid">
               ${unlockedLens.map((c, idx) => {
@@ -3141,6 +3933,19 @@
               }).join("")}
             </div>
           `;
+          lensPanel.querySelectorAll(".lens-layout-btn").forEach((lbtn) => {
+            lbtn.addEventListener("click", () => {
+              const nextLayout = lbtn.dataset.lensLayout;
+              if (!["compact", "list", "grid"].includes(nextLayout)) return;
+              lensLayout = nextLayout;
+              lensPanel.dataset.lensLayout = nextLayout;
+              try { localStorage.setItem(`${prefix}:lensLayout`, nextLayout); } catch {}
+              lensPanel.querySelectorAll(".lens-layout-btn").forEach((b) => {
+                b.classList.toggle("active", b.dataset.lensLayout === nextLayout);
+              });
+              playTone(540, 0.035, "sine", 0.025);
+            });
+          });
         } else {
           resetLensState();
           lensBtn.classList.add("hidden");
@@ -3170,6 +3975,11 @@
       const film = films[safeIdx];
       filmModalState = { films, index: safeIdx, branchTitle: branchTitle || "FILM TIMELINE" };
       modalEntry = null;
+      modalCastMatches = [];
+      activeFlipCastIdx = 0;
+      setModalFlipped(false);
+      const flipBtn = $("ch-m-flip-btn");
+      if (flipBtn) flipBtn.classList.add("hidden");
       resetLensState();
 
       const mp = $("ch-m-pin");
@@ -3180,7 +3990,9 @@
       const emblemEl = $("ch-m-emblem");
       if (emblemEl) emblemEl.innerHTML = getIcon(activeItem && activeItem.icons ? Object.keys(activeItem.icons)[0] : "");
 
-      const modalCardEl = $("ch-modal").querySelector(".modal-card");
+      const modalCardEl = $("ch-modal").querySelector(".modal-card-front");
+      const flipInnerEl = $("ch-modal-flip-inner");
+      if (modalCardEl) modalCardEl.classList.remove("has-cast-flip");
       const mImg = $("ch-m-img");
       const allEntries = getEntries(activeItem);
       const dossierIds = Array.isArray(film.dossiers) ? film.dossiers : [];
@@ -3190,9 +4002,9 @@
 
       const coverSrc = film.image || film.coverImage || (validDossiers[0] && validDossiers[0].image) || "";
       function syncModalOrientation() {
-        if (!modalCardEl) return;
         const isPortrait = mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92;
-        modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
+        if (modalCardEl) modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
+        if (flipInnerEl) flipInnerEl.classList.toggle("is-portrait-modal", isPortrait);
       }
       if (coverSrc) {
         mImg.onload = syncModalOrientation;
@@ -3200,11 +4012,12 @@
         mImg.alt = film.title || "Film poster";
         mImg.style.objectPosition = "center center";
         mImg.style.display = "block";
-        mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); };
+        mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); if (flipInnerEl) flipInnerEl.classList.remove("is-portrait-modal"); };
         if (mImg.complete && mImg.naturalWidth) syncModalOrientation();
       } else {
         mImg.style.display = "none";
         if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal");
+        if (flipInnerEl) flipInnerEl.classList.remove("is-portrait-modal");
       }
 
       const numLabel = film.number != null
@@ -3278,7 +4091,7 @@
         });
       }
 
-      const lensToggleBtn = $("ch-m-lens-toggle");
+      const lensToggleBtn = $("ch-m-lens");
       if (lensToggleBtn) lensToggleBtn.classList.add("hidden");
 
       const modalEl = $("ch-modal");
@@ -3297,6 +4110,12 @@
       const modalEl = $("ch-modal");
       const boardEl = $("ch-board");
       filmModalState = null;
+      modalCastMatches = [];
+      activeFlipCastIdx = 0;
+      const flipBtn = $("ch-m-flip-btn");
+      if (flipBtn) flipBtn.classList.add("hidden");
+      const frontCard = modalEl && modalEl.querySelector(".modal-card-front");
+      if (frontCard) frontCard.classList.remove("has-cast-flip");
       resetLensState();
       if (drawerCloseTimer) {
         clearTimeout(drawerCloseTimer);
@@ -3315,6 +4134,7 @@
         drawerCloseTimer = setTimeout(() => {
           modalEl.classList.add("hidden");
           modalEl.classList.remove("is-side-drawer", "is-closing");
+          setModalFlipped(false);
           drawerCloseTimer = null;
           syncSelectedBoardNode();
         }, 300);
@@ -3323,6 +4143,7 @@
       if (modalEl) {
         modalEl.classList.add("hidden");
         modalEl.classList.remove("is-side-drawer", "is-closing");
+        setModalFlipped(false);
       }
       syncSelectedBoardNode();
     }
@@ -3341,7 +4162,8 @@
         if (!isLocked(resolveEntry(filteredEntries[candIdx]))) {
           if (viewMode === "board") activeIndex = candIdx;
           else setActiveIndex(candIdx);
-          openModal(filteredEntries[candIdx]);
+          openModal(filteredEntries[candIdx], true);
+          if (viewMode === "board") focusBoardNode(filteredEntries[candIdx].id, true);
           return;
         }
         next += delta;
@@ -3356,16 +4178,88 @@
       copyShareUrl(url, "DOSSIER SHARE LINK COPIED");
     });
 
+    let lensHideTimer = null;
+    let cardFlipGlideTimer = null;
+    function animateModalCardGlide(fn) {
+      const scene = $("ch-modal-flip-scene");
+      if (!scene || reducedMotion) {
+        fn();
+        return;
+      }
+      if (cardFlipGlideTimer) {
+        clearTimeout(cardFlipGlideTimer);
+        cardFlipGlideTimer = null;
+      }
+      scene.style.transition = "none";
+      scene.style.transform = "";
+      const first = scene.getBoundingClientRect();
+      fn();
+      const last = scene.getBoundingClientRect();
+      const dx = first.left - last.left;
+      const dy = first.top - last.top;
+      const sx = last.width > 0 ? first.width / last.width : 1;
+      const sy = last.height > 0 ? first.height / last.height : 1;
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5 || Math.abs(sx - 1) > 0.01 || Math.abs(sy - 1) > 0.01) {
+        scene.style.transformOrigin = "top left";
+        scene.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+        void scene.offsetWidth;
+        scene.style.transition = "transform 600ms cubic-bezier(0.4, 0, 0.2, 1)";
+        scene.style.transform = "translate3d(0, 0, 0) scale(1, 1)";
+        cardFlipGlideTimer = setTimeout(() => {
+          scene.style.transition = "";
+          scene.style.transform = "";
+          scene.style.transformOrigin = "";
+          cardFlipGlideTimer = null;
+        }, 610);
+      }
+    }
+
     if ($("ch-m-lens")) {
       $("ch-m-lens").addEventListener("click", () => {
         const modalEl = $("ch-modal");
         const lensPanel = $("ch-lens-panel");
         const btn = $("ch-m-lens");
         if (!modalEl || !lensPanel || !lensPanel.innerHTML) return;
-        const isOpen = modalEl.classList.toggle("is-lens-open");
-        lensPanel.classList.toggle("hidden", !isOpen);
-        btn.setAttribute("aria-pressed", String(isOpen));
-        playTone(isOpen ? 680 : 480, 0.045, "triangle", 0.03);
+        if (lensHideTimer) {
+          clearTimeout(lensHideTimer);
+          lensHideTimer = null;
+          lensPanel.style.position = "";
+          lensPanel.style.top = "";
+          lensPanel.style.left = "";
+          lensPanel.style.width = "";
+          lensPanel.style.margin = "";
+        }
+        const opening = !modalEl.classList.contains("is-lens-open") || lensPanel.classList.contains("is-lens-closing");
+        if (opening) {
+          lensPanel.classList.remove("is-lens-shown", "is-lens-closing");
+          animateModalCardGlide(() => {
+            lensPanel.classList.remove("hidden");
+            modalEl.classList.add("is-lens-open");
+          });
+          void lensPanel.offsetWidth;
+          lensPanel.classList.add("is-lens-shown");
+          btn.setAttribute("aria-pressed", "true");
+          playTone(680, 0.045, "triangle", 0.03);
+        } else {
+          btn.setAttribute("aria-pressed", "false");
+          playTone(480, 0.045, "triangle", 0.03);
+          if (reducedMotion) {
+            lensPanel.classList.add("hidden");
+            lensPanel.classList.remove("is-lens-closing", "is-lens-shown");
+            modalEl.classList.remove("is-lens-open");
+          } else {
+            lensPanel.classList.remove("is-lens-shown");
+            lensPanel.classList.add("is-lens-closing");
+            lensHideTimer = setTimeout(() => {
+              animateModalCardGlide(() => {
+                lensPanel.classList.add("hidden");
+                lensPanel.classList.remove("is-lens-closing", "is-lens-shown");
+                modalEl.classList.remove("is-lens-open");
+              });
+              lensHideTimer = null;
+            }, 600);
+          }
+        }
       });
     }
 
@@ -3691,8 +4585,11 @@
     }
 
     $("ch-modal-close").addEventListener("click", () => closeModal(false));
+    if ($("ch-modal-back-close")) $("ch-modal-back-close").addEventListener("click", () => closeModal(false));
+    if ($("ch-m-flip-btn")) $("ch-m-flip-btn").addEventListener("click", () => toggleModalFlip());
+    if ($("ch-m-unflip-btn")) $("ch-m-unflip-btn").addEventListener("click", () => toggleModalFlip());
     $("ch-modal").addEventListener("click", (e) => {
-      if (e.target === $("ch-modal") || e.target === $("ch-modal-stage")) closeModal(false);
+      if (e.target === $("ch-modal") || e.target === $("ch-modal-stage") || e.target === $("ch-modal-flip-scene")) closeModal(false);
     });
     $("ch-prev").addEventListener("click", () => setActiveIndex(activeIndex - 1));
     $("ch-next").addEventListener("click", () => setActiveIndex(activeIndex + 1));
@@ -3719,6 +4616,67 @@
         resetBoardView(true);
         playTone(520, 0.045, "triangle", 0.03);
       });
+    }
+    if ($("ch-board-layout-bar")) {
+      $("ch-board-layout-bar").querySelectorAll(".board-layout-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const nextLayout = btn.dataset.layout;
+          if (!["network", "timeline", "columns", "ring"].includes(nextLayout) || nextLayout === boardLayout) return;
+          boardLayout = nextLayout;
+          renderBoard();
+          playTone(540, 0.04);
+        });
+      });
+    }
+    if ($("ch-board-reset-pos")) {
+      $("ch-board-reset-pos").addEventListener("click", () => {
+        if (!activeItem) return;
+        saveBoardCustomPositions(activeItem.id, boardLayout, {});
+        syncBoardResetPosButton();
+        renderBoard();
+        playTone(460, 0.05, "triangle", 0.03);
+      });
+    }
+
+    function focusBoardNodeDom(id) {
+      const nodesEl = $("ch-board-nodes");
+      if (!nodesEl || !id) return;
+      const el = nodesEl.querySelector(`.board-node[data-id="${CSS.escape(id)}"]`);
+      if (el && typeof el.focus === "function") el.focus({ preventScroll: true });
+    }
+
+    function stepBoardSelection(delta) {
+      if (!filteredEntries.length) return;
+      let next = activeIndex + delta;
+      for (let i = 0; i < filteredEntries.length; i++) {
+        const candIdx = ((next % filteredEntries.length) + filteredEntries.length) % filteredEntries.length;
+        if (!isLocked(resolveEntry(filteredEntries[candIdx]))) {
+          activeIndex = candIdx;
+          focusBoardNode(filteredEntries[candIdx].id, true);
+          syncSelectedBoardNode();
+          focusBoardNodeDom(filteredEntries[candIdx].id);
+          playTone(460, 0.035, "sine", 0.025);
+          return;
+        }
+        next += delta;
+      }
+    }
+
+    function jumpBoardSelection(toEnd = false) {
+      if (!filteredEntries.length) return;
+      const start = toEnd ? filteredEntries.length - 1 : 0;
+      const step = toEnd ? -1 : 1;
+      for (let i = 0; i < filteredEntries.length; i++) {
+        const candIdx = start + i * step;
+        if (!isLocked(resolveEntry(filteredEntries[candIdx]))) {
+          activeIndex = candIdx;
+          focusBoardNode(filteredEntries[candIdx].id, true);
+          syncSelectedBoardNode();
+          focusBoardNodeDom(filteredEntries[candIdx].id);
+          playTone(460, 0.035, "sine", 0.025);
+          return;
+        }
+      }
     }
     if ($("ch-board-canvas")) {
       const boardCanvasEl = $("ch-board-canvas");
@@ -3822,6 +4780,11 @@
           closeCreditsModal();
           return;
         }
+        const watchlistEl = $("ch-watchlist-modal");
+        if (watchlistEl && !watchlistEl.classList.contains("hidden")) {
+          closeWatchlistModal();
+          return;
+        }
         const compareEl = $("ch-compare-modal");
         if (compareEl && !compareEl.classList.contains("hidden")) {
           compareEl.classList.add("hidden");
@@ -3857,7 +4820,34 @@
       const quizOpen = $("ch-quiz-modal") && !$("ch-quiz-modal").classList.contains("hidden");
       const personOpen = $("ch-person-modal") && !$("ch-person-modal").classList.contains("hidden");
       const creditsOpen = $("ch-credits-modal") && !$("ch-credits-modal").classList.contains("hidden");
-      if (pickerOpen || shortcutsOpen || cmdOpen || compareOpen || quizOpen || personOpen || creditsOpen || !filteredEntries.length) return;
+      const watchlistOpen = $("ch-watchlist-modal") && !$("ch-watchlist-modal").classList.contains("hidden");
+      const aboutOpen = $("ch-about-modal") && !$("ch-about-modal").classList.contains("hidden");
+      const theaterOpen = $("ch-theater-modal") && !$("ch-theater-modal").classList.contains("hidden");
+      if (pickerOpen || shortcutsOpen || cmdOpen || compareOpen || quizOpen || personOpen || creditsOpen || watchlistOpen || aboutOpen || theaterOpen) return;
+
+      const modalEl = $("ch-modal");
+      const modalVisible = Boolean(modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing"));
+      if (modalVisible) {
+        if (e.key === "ArrowRight") { e.preventDefault(); stepModal(1); return; }
+        if (e.key === "ArrowLeft") { e.preventDefault(); stepModal(-1); return; }
+        if (e.key.toLowerCase() === "r" && modalCastMatches.length > 0) {
+          e.preventDefault();
+          toggleModalFlip();
+          return;
+        }
+        const isLensKey = e.key.toLowerCase() === "l" || e.key === "Enter";
+        const insideModalControl = e.key === "Enter" && e.target && modalEl.contains(e.target) && e.target.closest("button, a, input, select, textarea, [role='button']");
+        if (isLensKey && !insideModalControl && !e.metaKey && !e.ctrlKey && !e.altKey) {
+          const lensBtn = $("ch-m-lens");
+          if (lensBtn && !lensBtn.classList.contains("hidden")) {
+            e.preventDefault();
+            lensBtn.click();
+            return;
+          }
+        }
+      }
+
+      if (!filteredEntries.length) return;
 
       const lowerKey = e.key.toLowerCase();
       if (viewMode === "board") {
@@ -3872,10 +4862,8 @@
         }
         if (lowerKey === "f") {
           e.preventDefault();
-          const modalEl = $("ch-modal");
-          const drawerOpen = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
           let targetIdx = hoveredBoardIdx;
-          if (targetIdx === null && drawerOpen && modalEntry) {
+          if (targetIdx === null && modalVisible && modalEntry) {
             const mi = filteredEntries.findIndex((x) => x.id === modalEntry.id);
             if (mi !== -1) targetIdx = mi;
           }
@@ -3886,6 +4874,20 @@
             toggleFocusBoardNode(raw.id);
           }
           return;
+        }
+        if (!modalVisible) {
+          if (e.key === "ArrowRight") { e.preventDefault(); stepBoardSelection(1); return; }
+          if (e.key === "ArrowLeft") { e.preventDefault(); stepBoardSelection(-1); return; }
+          if (e.key === "Home") { e.preventDefault(); jumpBoardSelection(false); return; }
+          if (e.key === "End") { e.preventDefault(); jumpBoardSelection(true); return; }
+          if (e.key === "Enter" && !e.defaultPrevented) {
+            const raw = filteredEntries[activeIndex];
+            if (raw && !isLocked(resolveEntry(raw))) {
+              e.preventDefault();
+              openModal(raw);
+            }
+            return;
+          }
         }
       }
 
@@ -3900,7 +4902,7 @@
           }
           return;
         }
-        if (viewMode === "carousel" && $("ch-modal").classList.contains("hidden")) {
+        if (viewMode === "carousel" && !modalVisible) {
           const raw = filteredEntries[activeIndex];
           if (raw && !isLocked(resolveEntry(raw))) {
             e.preventDefault();
@@ -3910,7 +4912,7 @@
         }
       }
 
-      if (!$("ch-modal").classList.contains("hidden") || viewMode !== "carousel") return;
+      if (modalVisible || viewMode !== "carousel") return;
       if (e.key === "ArrowRight") { e.preventDefault(); setActiveIndex(activeIndex + 1); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); setActiveIndex(activeIndex - 1); }
       else if (e.key === "Home") { e.preventDefault(); setActiveIndex(0); }
@@ -4021,6 +5023,11 @@
       if (creditsBtn) {
         creditsBtn.classList.toggle("hidden", !hasCredits(item));
       }
+      const watchlistBtn = $("ch-btn-watchlist");
+      if (watchlistBtn) {
+        watchlistBtn.classList.remove("hidden");
+        updateHeaderWatchlistBtn(item.id);
+      }
       document.title = cfg.titleTemplate ? cfg.titleTemplate.replace("{title}", item.title) : item.title;
       $("ch-badge").textContent = item.badge || "";
       $("ch-archive-label").textContent = item.archiveLabel || "";
@@ -4128,6 +5135,19 @@
         openCardFromUrl(cardParam);
       }
     });
+
+    const backToTopBtn = $("ch-back-to-top");
+    if (backToTopBtn) {
+      const syncBackToTop = () => {
+        backToTopBtn.classList.toggle("is-visible", window.scrollY > 360);
+      };
+      window.addEventListener("scroll", syncBackToTop, { passive: true });
+      backToTopBtn.addEventListener("click", () => {
+        window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+        playTone(620, 0.04, "sine", 0.025);
+      });
+      syncBackToTop();
+    }
 
     const params = new URLSearchParams(window.location.search);
     const paramShow = cfg.queryParam ? params.get(cfg.queryParam) : null;
