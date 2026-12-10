@@ -41,7 +41,6 @@
                   <span class="hub-tag">${cfg.hubTag || ""}</span>
                 </button>
                 <div class="hub-controls">
-                  <div class="next-up-strip" id="ch-next-up" aria-label="Upcoming drops"></div>
                   <button class="util-btn" id="ch-open-cmd" title="Command Palette (Cmd/Ctrl+K)">&#8984;K</button>
                   <button class="util-btn hidden" id="ch-hub-back-btn" title="Back to Hub Home">&#8592; HUB</button>
                   <button class="util-btn hidden" id="ch-open-trailer" title="Watch Trailer">&#9654; TRAILER</button>
@@ -988,37 +987,6 @@
       });
     }
 
-    function renderNextUpStrip() {
-      const wrap = $("ch-next-up");
-      if (!wrap) return;
-      wrap.innerHTML = "";
-      const now = Date.now();
-      Object.values(cfg.items || {}).forEach((item) => {
-        const btn = document.createElement("button");
-        btn.className = "next-up-pill";
-        if (item.mode === "archive") {
-          const badge = item.archiveBadge || (item.archiveStats && item.archiveStats.seasons) || "ARCHIVE";
-          btn.innerHTML = `${item.title}: <strong>${badge}</strong>`;
-          btn.title = `Open ${item.title} Archive`;
-        } else {
-          const preset = (item.presets || {})[item.defaultPreset] || Object.values(item.presets || {})[0];
-          if (!preset) return;
-          const diff = Math.max(0, new Date(preset.iso).getTime() - now);
-          const d = Math.floor(diff / 86400000);
-          const h = Math.floor((diff / 3600000) % 24);
-          btn.innerHTML = `${item.title}: <strong>${d}D ${pad2(h)}H</strong>`;
-          btn.title = `Jump to ${item.title} (${preset.label})`;
-        }
-        btn.addEventListener("click", () => {
-          if (hubHomeActive || !activeItem || activeItem.id !== item.id) {
-            loadItem(item.id, false, hubHomeActive);
-            playTone(620, 0.05, "triangle", 0.04);
-          }
-        });
-        wrap.appendChild(btn);
-      });
-    }
-
     function renderDirectoryInto(spot, body) {
       if (!body) return;
       body.innerHTML = "";
@@ -1215,7 +1183,6 @@
           else window.history.replaceState({ hubHome: true }, "", u.toString());
         } catch {}
       }
-      renderNextUpStrip();
       renderDirectory();
       renderAbout();
     }
@@ -3276,7 +3243,7 @@
 
       currentCategory = "all"; currentSector = "all"; searchQuery = ""; pinnedOnly = false;
       $("ch-search").value = ""; $("ch-btn-pinned").setAttribute("aria-pressed", "false");
-      updatePinnedCount(); initFilters(); renderNextUpStrip(); applyFilters(); initParticles();
+      updatePinnedCount(); initFilters(); applyFilters(); initParticles();
     }
 
     function openCardFromUrl(cardId) {
