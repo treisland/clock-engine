@@ -89,10 +89,6 @@ html, body {
   padding: 6px 0 24px;
 }
 .hub-home-toolbar { display: flex; flex-direction: column; gap: 14px; }
-.hub-home-title {
-  margin: 4px 0 0; font-family: var(--font-display); font-size: clamp(2rem, 3.6vw, 2.8rem);
-  letter-spacing: 0.04em; line-height: 1;
-}
 
 /* Hub About Excerpt & Modal */
 .hub-about {

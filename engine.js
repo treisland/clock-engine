@@ -62,7 +62,6 @@
                 <div class="hub-home-toolbar">
                   <div class="picker-title-group">
                     <span class="card-type-pill">${cfg.directoryPill || "DIRECTORY"}</span>
-                    <h1 class="hub-home-title">${cfg.directoryTitle || "SELECT ARCHIVE"}</h1>
                   </div>
                   <div class="picker-filters">
                     <input type="search" id="ch-home-search" class="search-input" placeholder="Search shows, films, genres..." />
