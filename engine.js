@@ -116,6 +116,10 @@
             <p class="subtitle" id="ch-subtitle"></p>
             <div class="parent-series-wrap hidden" id="ch-parent-series-wrap" aria-label="Parent series or universe"></div>
           </div>
+          <div class="show-synopsis hidden" id="ch-synopsis-wrap" aria-label="Synopsis">
+            <span class="show-synopsis-label mono-label" id="ch-synopsis-label">SYNOPSIS</span>
+            <p class="show-synopsis-text" id="ch-synopsis-text"></p>
+          </div>
         </header>
 
         <section class="countdown-section" aria-label="Countdown">
@@ -2101,6 +2105,7 @@
       }
       renderDirectory();
       renderAbout();
+      window.scrollTo(0, 0);
     }
 
     function renderAbout() {
@@ -5009,6 +5014,7 @@
     async function loadItem(itemId, preserveCardParam = false, pushHistory = false) {
       exitHubHome();
       closeModal(true);
+      window.scrollTo(0, 0);
       if (cfg.dataSource && typeof cfg.dataSource.fetchShow === "function" && !cfg.items[itemId]) {
         try {
           const fetched = await cfg.dataSource.fetchShow(itemId);
@@ -5049,6 +5055,28 @@
       $("ch-eyebrow").textContent = item.eyebrow || "";
       $("ch-title").innerHTML = `<span class="title-left">${item.titleLeft || item.title}</span><span class="title-right">${item.titleRight || ""}</span>`;
       $("ch-subtitle").textContent = item.subtitle || "";
+      const synopsisWrap = $("ch-synopsis-wrap");
+      const synopsisText = $("ch-synopsis-text");
+      const synopsisLabel = $("ch-synopsis-label");
+      if (synopsisWrap && synopsisText) {
+        const syn = (item.synopsis || "").trim();
+        if (syn) {
+          if (synopsisLabel) {
+            synopsisLabel.textContent =
+              item.synopsisLabel ||
+              (item.medium === "film"
+                ? "FILM SYNOPSIS"
+                : item.medium === "universe"
+                  ? "UNIVERSE SYNOPSIS"
+                  : "SERIES SYNOPSIS");
+          }
+          synopsisText.textContent = syn;
+          synopsisWrap.classList.remove("hidden");
+        } else {
+          synopsisText.textContent = "";
+          synopsisWrap.classList.add("hidden");
+        }
+      }
       $("ch-meter-label").textContent = item.meterLabel || "PROGRESSION";
 
       const parentWrap = $("ch-parent-series-wrap");
