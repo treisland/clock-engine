@@ -2141,10 +2141,11 @@
       if (lensBtn) lensBtn.setAttribute("aria-pressed", "false");
     }
 
-    function openModal(raw) {
+    function openModal(raw, preserveLens = false) {
+      const keepLens = preserveLens && $("ch-modal") && $("ch-modal").classList.contains("is-lens-open");
       const d = resolveEntry(raw);
       modalEntry = raw;
-      resetLensState();
+      if (!keepLens) resetLensState();
       recordRecentDossier(activeItem, d);
 
       const isPinned = getPinnedSet().has(d.id);
@@ -2161,7 +2162,7 @@
             vb.addEventListener("click", () => {
               selectedVariants[raw.id] = vb.dataset.variant;
               renderCurrentView();
-              openModal(raw);
+              openModal(raw, true);
             });
           });
         } else {
@@ -2246,7 +2247,12 @@
       if (lensBtn && lensPanel) {
         if (unlockedLens.length >= 1) {
           lensBtn.classList.remove("hidden");
-          lensBtn.innerHTML = `&#9678; LENS (${unlockedLens.length})`;
+          lensBtn.innerHTML = keepLens ? "&#10005; CLOSE LENS" : `&#9678; LENS (${unlockedLens.length})`;
+          lensBtn.setAttribute("aria-pressed", keepLens ? "true" : "false");
+          if (keepLens) {
+            lensPanel.classList.remove("hidden");
+            if ($("ch-modal")) $("ch-modal").classList.add("is-lens-open");
+          }
           lensPanel.innerHTML = `
             <div class="lens-panel-head">
               <span class="card-type-pill">IN-UNIVERSE LENS</span>
@@ -2270,6 +2276,7 @@
             </div>
           `;
         } else {
+          resetLensState();
           lensBtn.classList.add("hidden");
           lensPanel.innerHTML = "";
         }
