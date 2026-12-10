@@ -2403,19 +2403,23 @@
               .join("")}</div>`
           : "";
 
+        const coverSrc = film.image || film.coverImage || (validChips[0] && validChips[0].image) || "";
         const card = document.createElement("article");
-        card.className = "ep-card inst-film-card";
+        card.className = `ep-card inst-film-card${coverSrc ? " has-cover" : ""}`;
         card.innerHTML = `
-          <div class="ep-card-head">
-            <div class="ep-card-meta">
-              <span class="card-type-pill">${esc(numLabel)}</span>
-              ${film.year ? `<span class="meta-badge">${esc(film.year)}</span>` : ""}
-              ${film.runtime ? `<span class="meta-badge">${esc(film.runtime)}</span>` : ""}
+          ${coverSrc ? `<div class="inst-film-cover-wrap"><img class="inst-film-cover" src="${esc(coverSrc)}" alt="${esc(film.title || "Film poster")}" loading="lazy" /></div>` : ""}
+          <div class="inst-film-body">
+            <div class="ep-card-head">
+              <div class="ep-card-meta">
+                <span class="card-type-pill">${esc(numLabel)}</span>
+                ${film.year ? `<span class="meta-badge">${esc(film.year)}</span>` : ""}
+                ${film.runtime ? `<span class="meta-badge">${esc(film.runtime)}</span>` : ""}
+              </div>
             </div>
+            <h3 class="ep-card-title">${esc(film.title || `Film ${i + 1}`)}</h3>
+            ${film.summary ? `<p class="ep-card-summary">${esc(film.summary)}</p>` : ""}
+            ${chipsHtml}
           </div>
-          <h3 class="ep-card-title">${esc(film.title || `Film ${i + 1}`)}</h3>
-          ${film.summary ? `<p class="ep-card-summary">${esc(film.summary)}</p>` : ""}
-          ${chipsHtml}
         `;
 
         card.querySelectorAll(".ep-dossier-chip").forEach((chip) => {
