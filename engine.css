@@ -2627,6 +2627,17 @@ body.board-fullscreen-open {
   grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
 }
 
+.inst-film-card {
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.inst-film-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-primary);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
 .inst-film-card.has-cover {
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);

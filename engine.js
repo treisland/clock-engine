@@ -485,6 +485,7 @@
     let stageHovered = false;
     let pinnedOnly = false;
     let modalEntry = null;
+    let filmModalState = null;
     let boardFullscreen = false;
     let hoveredBoardIdx = null;
     let drawerCloseTimer = null;
@@ -2422,6 +2423,11 @@
           </div>
         `;
 
+        card.addEventListener("click", (e) => {
+          if (e.target.closest(".ep-dossier-chip")) return;
+          openFilmModal(films, i, currentBranch.label || currentBranch.title || "FILM TIMELINE");
+        });
+
         card.querySelectorAll(".ep-dossier-chip").forEach((chip) => {
           chip.addEventListener("click", () => {
             const did = chip.dataset.dossier;
@@ -2969,6 +2975,7 @@
     function openModal(raw, preserveLens = false) {
       const keepLens = preserveLens && $("ch-modal") && $("ch-modal").classList.contains("is-lens-open");
       const d = resolveEntry(raw);
+      filmModalState = null;
       modalEntry = raw;
       if (!keepLens) resetLensState();
       recordRecentDossier(activeItem, d);
@@ -3123,9 +3130,107 @@
       playTone(720, 0.06, "triangle", 0.04);
     }
 
+    function openFilmModal(films, index, branchTitle) {
+      if (!Array.isArray(films) || !films.length) return;
+      const safeIdx = ((index % films.length) + films.length) % films.length;
+      const film = films[safeIdx];
+      filmModalState = { films, index: safeIdx, branchTitle: branchTitle || "FILM TIMELINE" };
+      modalEntry = null;
+      resetLensState();
+
+      const mp = $("ch-m-pin");
+      if (mp) { mp.setAttribute("aria-pressed", "false"); mp.textContent = "★ PIN"; }
+      const mv = $("ch-m-variants");
+      if (mv) { mv.classList.add("hidden"); mv.innerHTML = ""; }
+
+      const emblemEl = $("ch-m-emblem");
+      if (emblemEl) emblemEl.innerHTML = getIcon(activeItem && activeItem.icons ? Object.keys(activeItem.icons)[0] : "");
+
+      const modalCardEl = $("ch-modal").querySelector(".modal-card");
+      const mImg = $("ch-m-img");
+      const allEntries = getEntries(activeItem);
+      const dossierIds = Array.isArray(film.dossiers) ? film.dossiers : [];
+      const validDossiers = dossierIds
+        .map((did) => allEntries.find((x) => x.id === did))
+        .filter((target) => target && !isLocked(resolveEntry(target)));
+
+      const coverSrc = film.image || film.coverImage || (validDossiers[0] && validDossiers[0].image) || "";
+      function syncModalOrientation() {
+        if (!modalCardEl) return;
+        const isPortrait = mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92;
+        modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
+      }
+      if (coverSrc) {
+        mImg.onload = syncModalOrientation;
+        mImg.src = coverSrc;
+        mImg.alt = film.title || "Film poster";
+        mImg.style.objectPosition = "center center";
+        mImg.style.display = "block";
+        mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); };
+        if (mImg.complete && mImg.naturalWidth) syncModalOrientation();
+      } else {
+        mImg.style.display = "none";
+        if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal");
+      }
+
+      const numLabel = film.number != null
+        ? (typeof film.number === "number" ? `#${pad2(film.number)}` : String(film.number))
+        : `#${pad2(safeIdx + 1)}`;
+
+      $("ch-m-cat").textContent = filmModalState.branchTitle;
+      $("ch-m-date").textContent = film.year ? String(film.year) : "";
+      $("ch-m-title").textContent = film.title || `Film ${safeIdx + 1}`;
+      $("ch-m-sub").textContent = [numLabel, film.runtime].filter(Boolean).join(" • ");
+      $("ch-m-sector").textContent = `${safeIdx + 1} OF ${films.length}`;
+      $("ch-m-status").textContent = filmModalState.branchTitle;
+      $("ch-m-brief").textContent = film.summary || "";
+      $("ch-m-ilabel").textContent = "RELEASE & RUNTIME";
+      $("ch-m-ival").textContent = [film.year, film.runtime].filter(Boolean).join(" • ") || "FEATURE FILM";
+
+      const chips = $("ch-m-chips");
+      if (chips) {
+        chips.innerHTML = "";
+        [filmModalState.branchTitle, film.year ? String(film.year) : null, film.runtime].filter(Boolean).forEach((lbl) => {
+          const s = document.createElement("span");
+          s.className = "chapter-chip";
+          s.textContent = lbl;
+          chips.appendChild(s);
+        });
+      }
+
+      const conns = $("ch-m-conns");
+      if (conns) {
+        conns.innerHTML = "";
+        validDossiers.forEach((target) => {
+          const btn = document.createElement("button");
+          btn.className = "connection-chip";
+          btn.textContent = `${target.title} →`;
+          btn.addEventListener("click", () => {
+            openModal(target);
+          });
+          conns.appendChild(btn);
+        });
+      }
+
+      const lensToggleBtn = $("ch-m-lens-toggle");
+      if (lensToggleBtn) lensToggleBtn.classList.add("hidden");
+
+      const modalEl = $("ch-modal");
+      if (drawerCloseTimer) {
+        clearTimeout(drawerCloseTimer);
+        drawerCloseTimer = null;
+      }
+      modalEl.classList.remove("is-closing", "is-side-drawer");
+      modalEl.classList.remove("hidden");
+      const boardEl = $("ch-board");
+      if (boardEl) boardEl.classList.remove("has-drawer");
+      playTone(720, 0.06, "triangle", 0.04);
+    }
+
     function closeModal(immediate = false) {
       const modalEl = $("ch-modal");
       const boardEl = $("ch-board");
+      filmModalState = null;
       resetLensState();
       if (drawerCloseTimer) {
         clearTimeout(drawerCloseTimer);
@@ -3157,6 +3262,12 @@
     }
 
     function stepModal(delta) {
+      if (filmModalState && Array.isArray(filmModalState.films) && filmModalState.films.length) {
+        const len = filmModalState.films.length;
+        const nextIdx = ((filmModalState.index + delta) % len + len) % len;
+        openFilmModal(filmModalState.films, nextIdx, filmModalState.branchTitle);
+        return;
+      }
       if (!filteredEntries.length) return;
       let next = activeIndex + delta;
       for (let i = 0; i < filteredEntries.length; i++) {
