@@ -143,7 +143,7 @@
           <div class="carousel-footer" id="ch-footer"><div class="dots-container" id="ch-dots" role="tablist"></div></div>
           <div class="timeline-view hidden" id="ch-timeline"><div class="timeline-spine" aria-hidden="true"></div><div class="timeline-list" id="ch-timeline-list"></div></div>
           <div class="board-view hidden" id="ch-board" aria-label="Conspiracy Board">
-            <div class="board-toolbar-hint mono-label">CONSPIRACY BOARD // HOVER TO TRACE CONNECTIONS &middot; DRAG NODES &middot; CLICK TO OPEN</div>
+            <div class="board-toolbar-hint mono-label">CONSPIRACY BOARD // HOVER TO TRACE CONNECTIONS &middot; DRAG NODES TO MOVE &middot; DOUBLE-CLICK TO OPEN</div>
             <div class="board-canvas" id="ch-board-canvas">
               <svg class="board-strings" id="ch-board-strings" aria-hidden="true"></svg>
               <div class="board-nodes" id="ch-board-nodes"></div>
@@ -834,7 +834,7 @@
         node.setAttribute("tabindex", "0");
 
         const thumbHtml = d.image && !locked
-          ? `<img src="${d.image}" alt="${d.title}" style="object-position:${d.imagePos || "center 20%"}" loading="lazy" onerror="this.style.display='none'" />`
+          ? `<img src="${d.image}" alt="${d.title}" draggable="false" style="object-position:${d.imagePos || "center 20%"}" loading="lazy" onerror="this.style.display='none'" />`
           : `<div class="board-node-icon">${getIcon(d.iconKey)}</div>`;
 
         node.innerHTML = `
@@ -846,20 +846,18 @@
           </div>
         `;
 
-        let nodeMoved = false;
         node.addEventListener("pointerdown", (e) => {
           if (e.button !== 0) return;
           e.stopPropagation();
-          nodeMoved = false;
           const startX = e.clientX;
           const startY = e.clientY;
           const origX = posMap[d.id].x;
           const origY = posMap[d.id].y;
+          node.classList.add("is-dragging");
 
           function onMove(ev) {
             const dx = ev.clientX - startX;
             const dy = ev.clientY - startY;
-            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) nodeMoved = true;
             posMap[d.id].x = Math.max(95, Math.min(width - 95, origX + dx));
             posMap[d.id].y = Math.max(65, Math.min(totalH - 65, origY + dy));
             node.style.left = `${posMap[d.id].x}px`;
@@ -867,15 +865,25 @@
             drawStrings();
           }
           function onUp() {
+            node.classList.remove("is-dragging");
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", onUp);
           }
           window.addEventListener("pointermove", onMove);
           window.addEventListener("pointerup", onUp);
+          window.addEventListener("pointercancel", onUp);
         });
 
-        node.addEventListener("click", () => {
-          if (!nodeMoved && !locked) openModal(filteredEntries[idx]);
+        node.addEventListener("dblclick", (e) => {
+          e.stopPropagation();
+          if (!locked) openModal(filteredEntries[idx]);
+        });
+        node.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !locked) {
+            e.preventDefault();
+            openModal(filteredEntries[idx]);
+          }
         });
         node.addEventListener("mouseenter", () => highlightNode(d.id, true));
         node.addEventListener("mouseleave", () => highlightNode(d.id, false));
