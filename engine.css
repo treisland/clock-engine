@@ -664,37 +664,6 @@ kbd { font-family: var(--font-mono); font-size: 0.72rem; padding: 2px 6px; borde
   font-size: 0.68rem;
 }
 
-/* Next Up Cross-Show Digest Strip */
-.next-up-strip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.next-up-pill {
-  appearance: none;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 0.65rem;
-  letter-spacing: 0.05em;
-  padding: 4px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.next-up-pill strong {
-  color: var(--accent-primary);
-}
-
-.next-up-pill:hover {
-  border-color: var(--accent-primary);
-  color: #ffffff;
-}
-
 .countdown-meta-right {
   display: flex;
   align-items: center;
