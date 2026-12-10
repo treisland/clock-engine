@@ -3642,7 +3642,15 @@
       const lensPanel = $("ch-lens-panel");
       const lensBtn = $("ch-m-lens");
       if (modalEl) modalEl.classList.remove("is-lens-open");
-      if (lensPanel) lensPanel.classList.add("hidden");
+      if (lensPanel) {
+        lensPanel.classList.add("hidden");
+        lensPanel.classList.remove("is-lens-shown", "is-lens-closing");
+        lensPanel.style.position = "";
+        lensPanel.style.top = "";
+        lensPanel.style.left = "";
+        lensPanel.style.width = "";
+        lensPanel.style.margin = "";
+      }
       if (lensBtn) lensBtn.setAttribute("aria-pressed", "false");
     }
 
@@ -3891,7 +3899,8 @@
           lensBtn.innerHTML = keepLens ? "&#10005; CLOSE LENS" : `&#9678; LENS (${unlockedLens.length})`;
           lensBtn.setAttribute("aria-pressed", keepLens ? "true" : "false");
           if (keepLens) {
-            lensPanel.classList.remove("hidden");
+            lensPanel.classList.remove("hidden", "is-lens-closing");
+            lensPanel.classList.add("is-lens-shown");
             if ($("ch-modal")) $("ch-modal").classList.add("is-lens-open");
           }
           lensPanel.dataset.lensLayout = lensLayout;
@@ -4170,6 +4179,41 @@
     });
 
     let lensHideTimer = null;
+    let cardFlipGlideTimer = null;
+    function animateModalCardGlide(fn) {
+      const scene = $("ch-modal-flip-scene");
+      if (!scene || reducedMotion) {
+        fn();
+        return;
+      }
+      if (cardFlipGlideTimer) {
+        clearTimeout(cardFlipGlideTimer);
+        cardFlipGlideTimer = null;
+      }
+      scene.style.transition = "none";
+      scene.style.transform = "";
+      const first = scene.getBoundingClientRect();
+      fn();
+      const last = scene.getBoundingClientRect();
+      const dx = first.left - last.left;
+      const dy = first.top - last.top;
+      const sx = last.width > 0 ? first.width / last.width : 1;
+      const sy = last.height > 0 ? first.height / last.height : 1;
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5 || Math.abs(sx - 1) > 0.01 || Math.abs(sy - 1) > 0.01) {
+        scene.style.transformOrigin = "top left";
+        scene.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+        void scene.offsetWidth;
+        scene.style.transition = "transform 600ms cubic-bezier(0.4, 0, 0.2, 1)";
+        scene.style.transform = "translate3d(0, 0, 0) scale(1, 1)";
+        cardFlipGlideTimer = setTimeout(() => {
+          scene.style.transition = "";
+          scene.style.transform = "";
+          scene.style.transformOrigin = "";
+          cardFlipGlideTimer = null;
+        }, 610);
+      }
+    }
+
     if ($("ch-m-lens")) {
       $("ch-m-lens").addEventListener("click", () => {
         const modalEl = $("ch-modal");
@@ -4179,12 +4223,21 @@
         if (lensHideTimer) {
           clearTimeout(lensHideTimer);
           lensHideTimer = null;
+          lensPanel.style.position = "";
+          lensPanel.style.top = "";
+          lensPanel.style.left = "";
+          lensPanel.style.width = "";
+          lensPanel.style.margin = "";
         }
         const opening = !modalEl.classList.contains("is-lens-open") || lensPanel.classList.contains("is-lens-closing");
         if (opening) {
-          lensPanel.classList.remove("hidden", "is-lens-closing");
+          lensPanel.classList.remove("is-lens-shown", "is-lens-closing");
+          animateModalCardGlide(() => {
+            lensPanel.classList.remove("hidden");
+            modalEl.classList.add("is-lens-open");
+          });
           void lensPanel.offsetWidth;
-          modalEl.classList.add("is-lens-open");
+          lensPanel.classList.add("is-lens-shown");
           btn.setAttribute("aria-pressed", "true");
           playTone(680, 0.045, "triangle", 0.03);
         } else {
@@ -4192,16 +4245,31 @@
           playTone(480, 0.045, "triangle", 0.03);
           if (reducedMotion) {
             lensPanel.classList.add("hidden");
-            lensPanel.classList.remove("is-lens-closing");
+            lensPanel.classList.remove("is-lens-closing", "is-lens-shown");
             modalEl.classList.remove("is-lens-open");
           } else {
+            const pRect = lensPanel.getBoundingClientRect();
+            lensPanel.style.position = "fixed";
+            lensPanel.style.top = `${pRect.top}px`;
+            lensPanel.style.left = `${pRect.left}px`;
+            lensPanel.style.width = `${pRect.width}px`;
+            lensPanel.style.margin = "0";
+            animateModalCardGlide(() => {
+              modalEl.classList.remove("is-lens-open");
+            });
+            void lensPanel.offsetWidth;
+            lensPanel.classList.remove("is-lens-shown");
             lensPanel.classList.add("is-lens-closing");
             lensHideTimer = setTimeout(() => {
               lensPanel.classList.add("hidden");
-              lensPanel.classList.remove("is-lens-closing");
-              modalEl.classList.remove("is-lens-open");
+              lensPanel.classList.remove("is-lens-closing", "is-lens-shown");
+              lensPanel.style.position = "";
+              lensPanel.style.top = "";
+              lensPanel.style.left = "";
+              lensPanel.style.width = "";
+              lensPanel.style.margin = "";
               lensHideTimer = null;
-            }, 300);
+            }, 600);
           }
         }
       });
