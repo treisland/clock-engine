@@ -33,6 +33,8 @@
                 </div>
                 <div class="hub-controls">
                   <div class="next-up-strip" id="ch-next-up" aria-label="Upcoming drops"></div>
+                  <button class="util-btn hidden" id="ch-open-trailer" title="Watch Trailer">&#9654; TRAILER</button>
+                  <button class="util-btn" id="ch-share-show" title="Copy shareable link to this show/film">SHARE LINK</button>
                   <button class="util-btn hub-browse-btn" id="ch-open-picker">${cfg.browseButtonLabel || "BROWSE &#9662;"}</button>
                 </div>
               </nav>`
@@ -167,24 +169,47 @@
 
       ${
         showHubBar
-          ? `<div class="modal-backdrop hidden" id="ch-picker-modal" role="dialog" aria-modal="true">
-              <div class="modal-card picker-modal-card">
+          ? `<div class="modal-backdrop hidden" id="ch-picker-modal" role="dialog" aria-modal="true" aria-label="Browse and search shows and films">
+              <div class="modal-card picker-modal-card streaming-picker-card">
                 <button class="modal-close" id="ch-picker-close" aria-label="Close">&times;</button>
                 <div class="picker-header">
-                  <div>
+                  <div class="picker-title-group">
                     <span class="card-type-pill">${cfg.directoryPill || "DIRECTORY"}</span>
                     <h2 class="modal-title">${cfg.directoryTitle || "SELECT ARCHIVE"}</h2>
                   </div>
                   <div class="picker-filters">
-                    <input type="search" id="ch-picker-search" class="search-input" placeholder="Search..." />
+                    <input type="search" id="ch-picker-search" class="search-input" placeholder="Search shows, films, genres..." />
                     ${mediumHtml}
+                    <div class="view-toggle" id="ch-status-group" role="group" aria-label="Filter by status">
+                      <button class="util-btn active" data-status="all">ALL</button>
+                      <button class="util-btn" data-status="countdown">COUNTDOWNS</button>
+                      <button class="util-btn" data-status="archive">ARCHIVES</button>
+                    </div>
                   </div>
                 </div>
-                <div class="show-grid" id="ch-picker-grid"></div>
+                <div class="picker-spotlight hidden" id="ch-picker-spotlight"></div>
+                <div class="picker-body" id="ch-picker-body"></div>
               </div>
             </div>`
           : ""
       }
+
+      <div class="modal-backdrop hidden theater-backdrop" id="ch-theater-modal" role="dialog" aria-modal="true" aria-label="Trailer Theater">
+        <div class="modal-card theater-modal-card">
+          <button class="modal-close" id="ch-theater-close" aria-label="Close trailer">&times;</button>
+          <div class="theater-header">
+            <span class="card-type-pill">TRAILER // YOUTUBE</span>
+            <h2 class="modal-title" id="ch-theater-title"></h2>
+          </div>
+          <div class="theater-frame-wrap">
+            <iframe id="ch-theater-iframe" title="YouTube Trailer" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+          </div>
+          <div class="theater-footer">
+            <span class="mono-label theater-hint">Playback blocked or unavailable in embed?</span>
+            <a class="util-btn theater-fallback-btn" id="ch-theater-fallback" href="#" target="_blank" rel="noopener noreferrer">OPEN ON YOUTUBE &#8599;</a>
+          </div>
+        </div>
+      </div>
 
       <div class="modal-backdrop hidden" id="ch-modal" role="dialog" aria-modal="true">
         <div class="modal-card">
@@ -407,9 +432,236 @@
       });
     }
 
-    // Hub Switcher
+    // Shareable Links & YouTube Theater Modal
+    function buildShareUrl(itemId, cardId) {
+      try {
+        const u = new URL(window.location.href);
+        if (cfg.queryParam && itemId) u.searchParams.set(cfg.queryParam, itemId);
+        if (cardId) u.searchParams.set("card", cardId);
+        else u.searchParams.delete("card");
+        return u.toString();
+      } catch {
+        return window.location.href;
+      }
+    }
+
+    async function copyShareUrl(url, msg = "SHARE LINK COPIED TO CLIPBOARD") {
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast(msg);
+      } catch {
+        showToast("COPY THE URL FROM YOUR ADDRESS BAR");
+      }
+    }
+
+    function extractYoutubeId(urlOrId) {
+      if (!urlOrId) return null;
+      const raw = String(urlOrId).trim();
+      if (/^[a-zA-Z0-9_-]{11}$/.test(raw)) return raw;
+      try {
+        const u = new URL(raw);
+        if (u.hostname.includes("youtu.be")) {
+          const id = u.pathname.replace(/^\//, "").split("/")[0];
+          return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+        }
+        const v = u.searchParams.get("v");
+        if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+        const m = u.pathname.match(/\/(?:embed|shorts|live)\/([a-zA-Z0-9_-]{11})/);
+        if (m) return m[1];
+      } catch {}
+      return null;
+    }
+
+    function openTheater(title, urlOrId) {
+      const modal = $("ch-theater-modal");
+      const iframe = $("ch-theater-iframe");
+      const fallback = $("ch-theater-fallback");
+      const titleEl = $("ch-theater-title");
+      const videoId = extractYoutubeId(urlOrId);
+      if (!modal || !iframe || !fallback || !videoId) {
+        if (urlOrId) window.open(urlOrId, "_blank", "noopener,noreferrer");
+        return;
+      }
+      if (titleEl) titleEl.textContent = title ? `${title} // OFFICIAL TRAILER` : "OFFICIAL TRAILER";
+      iframe.src = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0`;
+      fallback.href = `https://www.youtube.com/watch?v=${videoId}`;
+      modal.classList.remove("hidden");
+      playTone(620, 0.06, "triangle", 0.04);
+    }
+
+    function closeTheater() {
+      const modal = $("ch-theater-modal");
+      const iframe = $("ch-theater-iframe");
+      if (iframe) iframe.src = "";
+      if (modal) modal.classList.add("hidden");
+    }
+
+    if ($("ch-theater-close")) $("ch-theater-close").addEventListener("click", closeTheater);
+    if ($("ch-theater-modal")) {
+      $("ch-theater-modal").addEventListener("click", (e) => {
+        if (e.target === $("ch-theater-modal")) closeTheater();
+      });
+    }
+
+    // Hub Switcher & Streaming Browse Directory
     let pickerMedium = "all";
+    let pickerStatus = "all";
     let pickerQuery = "";
+
+    function getCatalogStatusInfo(c) {
+      const item = (cfg.items || {})[c.id];
+      const now = Date.now();
+      if (item && item.mode !== "archive") {
+        const preset = (item.presets || {})[item.defaultPreset] || Object.values(item.presets || {})[0];
+        if (preset) {
+          const target = new Date(preset.iso).getTime();
+          const diff = Math.max(0, target - now);
+          const d = Math.floor(diff / 86400000);
+          const h = Math.floor((diff / 3600000) % 24);
+          return {
+            kind: "countdown",
+            badge: diff > 0 ? `T-MINUS ${d}D ${pad2(h)}H` : "PREMIERED",
+            label: preset.label || "COUNTDOWN",
+            diff,
+          };
+        }
+      }
+      const archiveBadge = (item && (item.archiveBadge || (item.archiveStats && item.archiveStats.seasons))) || "COMPLETE ARCHIVE";
+      return {
+        kind: "archive",
+        badge: archiveBadge,
+        label: "ARCHIVE",
+        diff: Infinity,
+      };
+    }
+
+    function getCatalogTrailer(c) {
+      const item = (cfg.items || {})[c.id];
+      return c.trailerUrl || c.trailerId || (item && (item.trailerUrl || item.trailerId)) || null;
+    }
+
+    function buildShowTile(c) {
+      const statusInfo = getCatalogStatusInfo(c);
+      const trailer = getCatalogTrailer(c);
+      const tile = document.createElement("article");
+      tile.className = `show-tile${activeItem && activeItem.id === c.id ? " is-current" : ""}`;
+      const medLabel = c.isExternal ? "FILM // STANDALONE" : c.medium === "film" ? "FILM" : c.medium === "tv" ? "TV SERIES" : "NEWS DESK";
+      const cover = c.coverImage
+        ? `<img src="${c.coverImage}" alt="${c.title}" loading="lazy" style="object-position:${c.coverPos || "center 18%"}" />`
+        : `<div class="card-fallback-art"><span class="mono-label">${c.badge || c.title}</span></div>`;
+      const tagsHtml = (c.tags || []).slice(0, 3).map((t) => `<span class="show-tile-tag">#${t}</span>`).join("");
+      const openLabel = c.isExternal ? "OPEN &#8599;" : activeItem && activeItem.id === c.id ? "ACTIVE" : "OPEN DOSSIER";
+
+      tile.innerHTML = `
+        <div class="show-tile-cover" role="button" tabindex="0" aria-label="Open ${c.title}">
+          ${cover}
+          <div class="show-tile-scrim" aria-hidden="true"></div>
+          <span class="show-tile-medium">${medLabel}</span>
+          <span class="show-tile-status ${statusInfo.kind === "countdown" ? "is-live" : ""}">${statusInfo.badge}</span>
+        </div>
+        <div class="show-tile-body">
+          <h3 class="show-tile-title">${c.title}</h3>
+          <p class="show-tile-desc">${c.subtitle}</p>
+          ${tagsHtml ? `<div class="show-tile-tags">${tagsHtml}</div>` : ""}
+          <div class="show-tile-actions">
+            <button type="button" class="util-btn show-tile-open">${openLabel}</button>
+            ${trailer ? `<button type="button" class="util-btn show-tile-trailer" title="Watch Trailer">&#9654; TRAILER</button>` : ""}
+            <button type="button" class="util-btn show-tile-share" title="Copy shareable link">SHARE</button>
+          </div>
+        </div>
+      `;
+
+      const activate = () => {
+        if (c.isExternal && c.externalUrl) window.open(c.externalUrl, "_blank", "noopener,noreferrer");
+        else {
+          loadItem(c.id);
+          $("ch-picker-modal").classList.add("hidden");
+          playTone(680, 0.06, "triangle", 0.04);
+        }
+      };
+
+      const coverEl = tile.querySelector(".show-tile-cover");
+      coverEl.addEventListener("click", activate);
+      coverEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); }
+      });
+      tile.querySelector(".show-tile-open").addEventListener("click", activate);
+
+      const trailerBtn = tile.querySelector(".show-tile-trailer");
+      if (trailerBtn && trailer) {
+        trailerBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openTheater(c.title, trailer);
+        });
+      }
+
+      tile.querySelector(".show-tile-share").addEventListener("click", (e) => {
+        e.stopPropagation();
+        const url = c.isExternal && c.externalUrl ? c.externalUrl : buildShareUrl(c.id);
+        copyShareUrl(url, `${c.title} LINK COPIED`);
+        playTone(580, 0.04, "sine", 0.03);
+      });
+
+      return tile;
+    }
+
+    function renderSpotlight(catalogList) {
+      const spot = $("ch-picker-spotlight");
+      if (!spot) return;
+      const showSpotlight = !pickerQuery.trim() && pickerStatus === "all" && catalogList.length > 0;
+      if (!showSpotlight) {
+        spot.classList.add("hidden");
+        spot.innerHTML = "";
+        return;
+      }
+
+      // Pick nearest upcoming countdown in filtered list, or first item
+      const withStatus = catalogList.map((c) => ({ c, info: getCatalogStatusInfo(c) }));
+      const countdowns = withStatus.filter((x) => x.info.kind === "countdown").sort((a, b) => a.info.diff - b.info.diff);
+      const featured = (countdowns[0] || withStatus[0]).c;
+      const info = getCatalogStatusInfo(featured);
+      const trailer = getCatalogTrailer(featured);
+      const medLabel = featured.medium === "film" ? "FEATURED FILM" : "FEATURED SERIES";
+
+      spot.classList.remove("hidden");
+      spot.innerHTML = `
+        <div class="spotlight-media">
+          ${featured.coverImage ? `<img src="${featured.coverImage}" alt="${featured.title}" style="object-position:${featured.coverPos || "center 18%"}" />` : `<div class="card-fallback-art"></div>`}
+          <div class="spotlight-scrim" aria-hidden="true"></div>
+        </div>
+        <div class="spotlight-content">
+          <div class="spotlight-badges">
+            <span class="card-type-pill">${medLabel}</span>
+            <span class="meta-badge spotlight-countdown">${info.badge}</span>
+          </div>
+          <h3 class="spotlight-title">${featured.title}</h3>
+          <p class="spotlight-desc">${featured.subtitle}</p>
+          <div class="spotlight-actions">
+            <button type="button" class="btn-primary spotlight-open">OPEN DOSSIER</button>
+            ${trailer ? `<button type="button" class="util-btn spotlight-trailer">&#9654; WATCH TRAILER</button>` : ""}
+            <button type="button" class="util-btn spotlight-share">SHARE LINK</button>
+          </div>
+        </div>
+      `;
+
+      spot.querySelector(".spotlight-open").addEventListener("click", () => {
+        if (featured.isExternal && featured.externalUrl) window.open(featured.externalUrl, "_blank", "noopener,noreferrer");
+        else {
+          loadItem(featured.id);
+          $("ch-picker-modal").classList.add("hidden");
+          playTone(680, 0.06, "triangle", 0.04);
+        }
+      });
+      const stBtn = spot.querySelector(".spotlight-trailer");
+      if (stBtn && trailer) {
+        stBtn.addEventListener("click", () => openTheater(featured.title, trailer));
+      }
+      spot.querySelector(".spotlight-share").addEventListener("click", () => {
+        const url = featured.isExternal && featured.externalUrl ? featured.externalUrl : buildShareUrl(featured.id);
+        copyShareUrl(url, `${featured.title} LINK COPIED`);
+      });
+    }
+
     function renderNextUpStrip() {
       const wrap = $("ch-next-up");
       if (!wrap) return;
@@ -439,28 +691,54 @@
     }
 
     function renderDirectory() {
-      const grid = $("ch-picker-grid");
-      if (!grid) return;
-      grid.innerHTML = "";
+      const body = $("ch-picker-body");
+      if (!body) return;
+      body.innerHTML = "";
       const q = pickerQuery.trim().toLowerCase();
       const matches = (cfg.catalog || []).filter((c) => {
         const mMed = pickerMedium === "all" || c.medium === pickerMedium;
+        const statusInfo = getCatalogStatusInfo(c);
+        const mStat = pickerStatus === "all" || statusInfo.kind === pickerStatus;
         const mQ = !q || c.title.toLowerCase().includes(q) || c.subtitle.toLowerCase().includes(q) || (c.tags || []).some((t) => t.toLowerCase().includes(q));
-        return mMed && mQ;
+        return mMed && mStat && mQ;
       });
-      if (!matches.length) { grid.innerHTML = `<p class="mono-label">No matching entries.</p>`; return; }
-      matches.forEach((c) => {
-        const tile = document.createElement("button");
-        tile.className = `show-tile${activeItem && activeItem.id === c.id ? " is-current" : ""}`;
-        const label = c.isExternal ? "FILM // STANDALONE" : c.medium === "film" ? "FILM" : c.medium === "tv" ? "TV SERIES" : "NEWS DESK";
-        const cover = c.coverImage ? `<img src="${c.coverImage}" alt="${c.title}" loading="lazy" />` : `<div class="card-fallback-art"><span class="mono-label">${c.badge || c.title}</span></div>`;
-        tile.innerHTML = `<div class="show-tile-cover">${cover}<span class="show-tile-medium">${label}</span></div><div class="show-tile-body"><h3 class="show-tile-title">${c.title}</h3><p class="show-tile-desc">${c.subtitle}</p></div>`;
-        tile.addEventListener("click", () => {
-          if (c.isExternal && c.externalUrl) window.open(c.externalUrl, "_blank", "noopener,noreferrer");
-          else { loadItem(c.id); $("ch-picker-modal").classList.add("hidden"); playTone(680, 0.06, "triangle", 0.04); }
-        });
-        grid.appendChild(tile);
-      });
+
+      renderSpotlight(matches);
+
+      if (!matches.length) {
+        body.innerHTML = `<p class="mono-label picker-empty">No matching shows or films found.</p>`;
+        return;
+      }
+
+      const useSwimlanes = !q && pickerStatus === "all";
+      if (useSwimlanes) {
+        const countdowns = matches.filter((c) => getCatalogStatusInfo(c).kind === "countdown");
+        const archives = matches.filter((c) => getCatalogStatusInfo(c).kind !== "countdown");
+
+        const renderLane = (heading, list) => {
+          if (!list.length) return;
+          const section = document.createElement("section");
+          section.className = "picker-lane";
+          section.innerHTML = `
+            <div class="picker-lane-head">
+              <h3 class="picker-lane-title">${heading}</h3>
+              <span class="mono-label picker-lane-count">${list.length}</span>
+            </div>
+            <div class="show-grid"></div>
+          `;
+          const grid = section.querySelector(".show-grid");
+          list.forEach((c) => grid.appendChild(buildShowTile(c)));
+          body.appendChild(section);
+        };
+
+        renderLane("LIVE COUNTDOWNS", countdowns);
+        renderLane("COMPLETE ARCHIVES & STANDALONE", archives);
+      } else {
+        const grid = document.createElement("div");
+        grid.className = "show-grid";
+        matches.forEach((c) => grid.appendChild(buildShowTile(c)));
+        body.appendChild(grid);
+      }
     }
 
     if (cfg.showHubBar !== false) {
@@ -468,10 +746,32 @@
       $("ch-picker-close").addEventListener("click", () => $("ch-picker-modal").classList.add("hidden"));
       $("ch-picker-modal").addEventListener("click", (e) => { if (e.target === $("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden"); });
       $("ch-picker-search").addEventListener("input", (e) => { pickerQuery = e.target.value; renderDirectory(); });
+      if ($("ch-share-show")) {
+        $("ch-share-show").addEventListener("click", () => {
+          if (!activeItem) return;
+          copyShareUrl(buildShareUrl(activeItem.id), `${activeItem.title} LINK COPIED`);
+          playTone(580, 0.04, "sine", 0.03);
+        });
+      }
+      if ($("ch-open-trailer")) {
+        $("ch-open-trailer").addEventListener("click", () => {
+          if (!activeItem) return;
+          const catEntry = (cfg.catalog || []).find((c) => c.id === activeItem.id);
+          const trailer = activeItem.trailerUrl || activeItem.trailerId || (catEntry && (catEntry.trailerUrl || catEntry.trailerId));
+          if (trailer) openTheater(activeItem.title, trailer);
+        });
+      }
       if ($("ch-medium-group")) {
         Array.from($("ch-medium-group").children).forEach((b) => b.addEventListener("click", () => {
           pickerMedium = b.dataset.medium;
           Array.from($("ch-medium-group").children).forEach((x) => x.classList.toggle("active", x === b));
+          renderDirectory();
+        }));
+      }
+      if ($("ch-status-group")) {
+        Array.from($("ch-status-group").children).forEach((b) => b.addEventListener("click", () => {
+          pickerStatus = b.dataset.status;
+          Array.from($("ch-status-group").children).forEach((x) => x.classList.toggle("active", x === b));
           renderDirectory();
         }));
       }
@@ -1290,12 +1590,8 @@
     $("ch-m-next").addEventListener("click", () => stepModal(1));
     $("ch-m-pin").addEventListener("click", () => { if (modalEntry) togglePin(modalEntry.id); });
     $("ch-m-share").addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(window.location.href);
-        showToast("DIRECT LINK COPIED TO CLIPBOARD");
-      } catch {
-        showToast("COPY THE URL FROM YOUR ADDRESS BAR");
-      }
+      const url = buildShareUrl(activeItem && activeItem.id, modalEntry && modalEntry.id);
+      copyShareUrl(url, "DOSSIER SHARE LINK COPIED");
     });
 
     $("ch-modal-close").addEventListener("click", () => closeModal(false));
@@ -1383,6 +1679,11 @@
 
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        const theaterEl = $("ch-theater-modal");
+        if (theaterEl && !theaterEl.classList.contains("hidden")) {
+          closeTheater();
+          return;
+        }
         const modalEl = $("ch-modal");
         const modalVisible = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
         const hadOverlay =
@@ -1540,13 +1841,24 @@
     resizeCanvas(); initParticles(); animateCanvas();
     window.addEventListener("resize", () => { resizeCanvas(); initParticles(); });
 
-    function loadItem(itemId) {
+    function loadItem(itemId, preserveCardParam = false) {
       closeModal(true);
       const item = cfg.items[itemId] || cfg.items[cfg.defaultItem] || Object.values(cfg.items)[0];
       activeItem = item;
       localStorage.setItem(`${prefix}_active`, item.id);
       if (cfg.queryParam) {
-        try { const u = new URL(window.location.href); u.searchParams.set(cfg.queryParam, item.id); window.history.replaceState(null, "", u.toString()); } catch {}
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.set(cfg.queryParam, item.id);
+          if (!preserveCardParam) u.searchParams.delete("card");
+          window.history.replaceState(null, "", u.toString());
+        } catch {}
+      }
+      const trailerBtn = $("ch-open-trailer");
+      if (trailerBtn) {
+        const catEntry = (cfg.catalog || []).find((c) => c.id === item.id);
+        const hasTrailer = Boolean(item.trailerUrl || item.trailerId || (catEntry && (catEntry.trailerUrl || catEntry.trailerId)));
+        trailerBtn.classList.toggle("hidden", !hasTrailer);
       }
       document.title = cfg.titleTemplate ? cfg.titleTemplate.replace("{title}", item.title) : item.title;
       $("ch-badge").textContent = item.badge || "";
@@ -1582,10 +1894,15 @@
     const params = new URLSearchParams(window.location.search);
     const initial = (cfg.queryParam && params.get(cfg.queryParam)) || localStorage.getItem(`${prefix}_active`) || cfg.defaultItem;
     const initialCard = params.get("card");
-    loadItem(initial);
+    loadItem(initial, Boolean(initialCard));
     if (initialCard) {
       const idx = filteredEntries.findIndex((x) => x.id === initialCard);
-      if (idx !== -1) setActiveIndex(idx, false);
+      if (idx !== -1) {
+        setActiveIndex(idx, false);
+        const raw = filteredEntries[idx];
+        if (!isLocked(resolveEntry(raw))) openModal(raw);
+        else showToast("DOSSIER REDACTED BY SPOILER GUARD");
+      }
     }
   }
 
