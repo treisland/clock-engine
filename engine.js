@@ -2271,6 +2271,13 @@
 
     function applyTheme(themeId) {
       document.documentElement.setAttribute("data-theme", themeId);
+      if (activeItem && activeItem.themeTokens && typeof activeItem.themeTokens === "object") {
+        Object.entries(activeItem.themeTokens).forEach(([k, v]) => {
+          if (k.startsWith("--") && typeof v === "string") {
+            document.documentElement.style.setProperty(k, v);
+          }
+        });
+      }
       if (activeItem) localStorage.setItem(`${prefix}_theme_${activeItem.id}`, themeId);
       Array.from($("ch-theme-switcher").children).forEach((b) => b.classList.toggle("active", b.dataset.themeChoice === themeId));
     }
@@ -3024,6 +3031,7 @@
         const card = document.createElement("article");
         card.className = `dossier-card${locked ? " is-spoiled" : ""}`;
         card.dataset.accent = d.accent;
+        if (!locked) card.dataset.dossierId = d.id;
         card.setAttribute("tabindex", "0");
         const lockHtml = locked ? `<div class="spoiler-lock"><span>[REDACTED // SEASON ${d.minSeason} SPOILER]</span><small>Raise Spoiler Guard to unlock</small></div>` : "";
         const imgPosStyle = d.imagePos ? ` style="object-position:${d.imagePos}"` : "";
@@ -3091,7 +3099,7 @@
         const imgHtml = d.image && !locked ? `<img src="${d.image}" alt="${d.title}" loading="lazy"${imgPosStyle} onerror="this.style.display='none'" />` : "";
         row.innerHTML = `
           <div class="timeline-node" aria-hidden="true"></div>
-          <article class="timeline-card" tabindex="0">
+          <article class="timeline-card" tabindex="0"${!locked ? ` data-dossier-id="${d.id}"` : ""}>
             <div class="timeline-thumb"><div class="card-fallback-art" aria-hidden="true"><div class="fallback-emblem">${svg}</div></div>${imgHtml}</div>
             <div class="timeline-info">
               <span class="timeline-date-tag">${d.timelineDate} // ${d.categoryLabel}</span>
@@ -3431,6 +3439,7 @@
         const node = document.createElement("div");
         node.className = `board-node${locked ? " is-spoiled" : ""}`;
         node.dataset.id = d.id;
+        if (!locked) node.dataset.dossierId = d.id;
         node.dataset.accent = d.accent;
         node.style.left = `${x}px`;
         node.style.top = `${y}px`;
@@ -4997,9 +5006,15 @@
     resizeCanvas(); initParticles(); animateCanvas();
     window.addEventListener("resize", () => { resizeCanvas(); initParticles(); });
 
-    function loadItem(itemId, preserveCardParam = false, pushHistory = false) {
+    async function loadItem(itemId, preserveCardParam = false, pushHistory = false) {
       exitHubHome();
       closeModal(true);
+      if (cfg.dataSource && typeof cfg.dataSource.fetchShow === "function" && !cfg.items[itemId]) {
+        try {
+          const fetched = await cfg.dataSource.fetchShow(itemId);
+          if (fetched) cfg.items[itemId] = fetched;
+        } catch {}
+      }
       const item = cfg.items[itemId] || cfg.items[cfg.defaultItem] || Object.values(cfg.items)[0];
       activeItem = item;
       localStorage.setItem(`${prefix}_active`, item.id);
