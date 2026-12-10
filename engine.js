@@ -4248,26 +4248,14 @@
             lensPanel.classList.remove("is-lens-closing", "is-lens-shown");
             modalEl.classList.remove("is-lens-open");
           } else {
-            const pRect = lensPanel.getBoundingClientRect();
-            lensPanel.style.position = "fixed";
-            lensPanel.style.top = `${pRect.top}px`;
-            lensPanel.style.left = `${pRect.left}px`;
-            lensPanel.style.width = `${pRect.width}px`;
-            lensPanel.style.margin = "0";
-            animateModalCardGlide(() => {
-              modalEl.classList.remove("is-lens-open");
-            });
-            void lensPanel.offsetWidth;
             lensPanel.classList.remove("is-lens-shown");
             lensPanel.classList.add("is-lens-closing");
             lensHideTimer = setTimeout(() => {
-              lensPanel.classList.add("hidden");
-              lensPanel.classList.remove("is-lens-closing", "is-lens-shown");
-              lensPanel.style.position = "";
-              lensPanel.style.top = "";
-              lensPanel.style.left = "";
-              lensPanel.style.width = "";
-              lensPanel.style.margin = "";
+              animateModalCardGlide(() => {
+                lensPanel.classList.add("hidden");
+                lensPanel.classList.remove("is-lens-closing", "is-lens-shown");
+                modalEl.classList.remove("is-lens-open");
+              });
               lensHideTimer = null;
             }, 600);
           }
