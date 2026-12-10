@@ -558,7 +558,8 @@ kbd { font-family: var(--font-mono); font-size: 0.72rem; padding: 2px 6px; borde
   .carousel-track,
   .card-promo-img,
   .digit-ring,
-  .pulse-dot {
+  .pulse-dot,
+  .modal-flip-inner {
     animation: none !important;
     transition: none !important;
   }
@@ -1505,6 +1506,7 @@ body.board-fullscreen-open {
     justify-content: center;
   }
 
+  #ch-modal.is-lens-open .modal-flip-scene,
   #ch-modal.is-lens-open .modal-card {
     flex: 1 1 58%;
     min-width: 0;
@@ -3216,3 +3218,267 @@ body.board-fullscreen-open {
     padding: 8px 12px;
   }
 }
+
+/* =========================================================
+   Phase 8: 3D Dossier Card Flip & Real-World Cast Back Face
+   ========================================================= */
+.modal-flip-scene {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  perspective: 1400px;
+}
+
+.modal-flip-inner {
+  position: relative;
+  display: grid;
+  width: 100%;
+  max-width: 760px;
+  transform-style: preserve-3d;
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (min-width: 721px) {
+  .modal-flip-inner.is-portrait-modal {
+    max-width: 880px;
+  }
+}
+
+#ch-modal.is-flipped .modal-flip-inner {
+  transform: rotateY(180deg);
+}
+
+.modal-card-front,
+.modal-card-back {
+  grid-area: 1 / 1;
+  width: 100%;
+  max-width: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.modal-card-front {
+  transform: rotateY(0deg);
+  pointer-events: auto;
+}
+
+.modal-card-back {
+  transform: rotateY(180deg);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 24px 24px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+#ch-modal.is-flipped .modal-card-front {
+  pointer-events: none;
+}
+
+#ch-modal.is-flipped .modal-card-back {
+  pointer-events: auto;
+}
+
+.modal-flip-corner-btn {
+  position: absolute;
+  bottom: 12px;
+  right: 14px;
+  z-index: 4;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(7, 10, 18, 0.86);
+  color: var(--accent-primary);
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), 0 0 14px var(--accent-primary-glow);
+  transition: transform 180ms ease, background 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.modal-flip-corner-btn.hidden {
+  display: none;
+}
+
+.modal-flip-corner-btn:hover {
+  transform: scale(1.06);
+  background: rgba(15, 22, 36, 0.96);
+  border-color: var(--accent-primary);
+  color: #ffffff;
+}
+
+.modal-card-front.has-cast-flip .modal-hero-meta {
+  right: 58px;
+}
+
+.modal-back-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.modal-back-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-back-close {
+  position: static;
+  width: 34px;
+  height: 34px;
+  font-size: 1.25rem;
+  flex-shrink: 0;
+}
+
+.modal-unflip-btn {
+  font-size: 0.7rem;
+  padding: 6px 11px;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.modal-flip-actor-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.modal-flip-actor-tabs.hidden {
+  display: none;
+}
+
+.modal-flip-actor-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.modal-flip-actor-tab:hover {
+  border-color: rgba(255, 255, 255, 0.38);
+  color: #ffffff;
+}
+
+.modal-flip-actor-tab.active {
+  border-color: var(--accent-primary);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  box-shadow: 0 0 14px var(--accent-primary-glow);
+}
+
+.modal-flip-tab-char {
+  opacity: 0.72;
+  font-size: 0.66rem;
+}
+
+.modal-back-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+}
+
+.modal-back-profile {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.modal-back-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.modal-back-name {
+  font-size: 2rem;
+}
+
+.modal-back-portraying {
+  margin: 2px 0 0;
+  font-family: var(--font-hud);
+  font-size: 0.94rem;
+  color: #e2e8f0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.modal-back-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+@media (min-width: 900px) {
+  .modal-backdrop.is-side-drawer .modal-flip-scene {
+    width: min(440px, 34vw);
+    min-width: 360px;
+    max-width: 460px;
+    height: 100vh;
+    pointer-events: auto;
+  }
+
+  .modal-backdrop.is-side-drawer .modal-flip-inner,
+  .modal-backdrop.is-side-drawer .modal-flip-inner.is-portrait-modal {
+    max-width: none;
+    width: 100%;
+    height: 100vh;
+  }
+
+  .modal-backdrop.is-side-drawer .modal-card-back {
+    width: 100%;
+    height: 100vh;
+    max-height: 100vh;
+    border-radius: 0;
+    border: none;
+    border-left: 1.5px solid var(--accent-primary);
+    box-shadow: -18px 0 48px rgba(0, 0, 0, 0.78), 0 0 28px var(--accent-primary-glow);
+    padding: 20px 20px 24px;
+  }
+
+  .modal-backdrop.is-side-drawer.is-closing .modal-card-back {
+    pointer-events: none;
+    animation: boardDrawerOut 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+}
+
+@media (min-width: 960px) {
+  .modal-backdrop.is-side-drawer.is-lens-open .modal-flip-scene {
+    flex: 0 0 auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .modal-back-profile {
+    flex-direction: column;
+  }
+}
+

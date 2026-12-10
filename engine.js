@@ -338,47 +338,63 @@
 
       <div class="modal-backdrop hidden" id="ch-modal" role="dialog" aria-modal="true">
         <div class="modal-stage-wrap" id="ch-modal-stage">
-          <div class="modal-card">
-            <button class="modal-close" id="ch-modal-close" aria-label="Close">&times;</button>
-            <div class="modal-hero">
-              <div class="card-fallback-art" aria-hidden="true"><div class="fallback-emblem" id="ch-m-emblem"></div></div>
-              <img class="modal-img" id="ch-m-img" alt="" />
-              <div class="card-media-scrim" aria-hidden="true"></div>
-              <div class="modal-hero-meta"><span class="card-type-pill" id="ch-m-cat"></span><span class="meta-badge" id="ch-m-date"></span></div>
-            </div>
-            <div class="modal-content">
-              <div class="modal-title-row">
-                <div><h2 class="modal-title" id="ch-m-title"></h2><p class="modal-subtitle" id="ch-m-sub"></p></div>
-                <div class="variant-toggle hidden" id="ch-m-variants" role="group" aria-label="Era variant"></div>
-                <div class="card-badges"><span class="meta-badge inst-medium-badge hidden" id="ch-m-medium"></span><span class="meta-badge" id="ch-m-sector"></span><span class="meta-badge" id="ch-m-status"></span></div>
-              </div>
-              <p class="modal-briefing" id="ch-m-brief"></p>
-              <div class="modal-grid">
-                <div class="modal-panel"><span class="intel-label" id="ch-m-ilabel"></span><span class="intel-value" id="ch-m-ival"></span></div>
-                <div class="modal-panel"><span class="intel-label">${cfg.modalAppearancesLabel || "KEY REFERENCES"}</span><div class="chip-row" id="ch-m-chips"></div></div>
-              </div>
-              <div class="modal-connections-wrap"><span class="intel-label">${cfg.modalConnectionsLabel || "CONNECTED ENTRIES"}</span><div class="chip-row" id="ch-m-conns"></div></div>
-              <details class="field-notes-wrap" id="ch-m-notes-wrap">
-                <summary class="field-notes-toggle"><span>FIELD NOTES</span><span class="mono-label" id="ch-m-notes-status"></span></summary>
-                <div class="field-notes-body">
-                  <textarea id="ch-m-notes" class="field-notes-input" rows="3" placeholder="Record local field observations for this dossier..."></textarea>
-                  <div class="field-notes-actions">
-                    <button type="button" class="util-btn" id="ch-m-notes-export">EXPORT NOTES</button>
+          <div class="modal-flip-scene" id="ch-modal-flip-scene">
+            <div class="modal-flip-inner" id="ch-modal-flip-inner">
+              <div class="modal-card modal-card-front">
+                <button class="modal-close" id="ch-modal-close" aria-label="Close">&times;</button>
+                <div class="modal-hero">
+                  <div class="card-fallback-art" aria-hidden="true"><div class="fallback-emblem" id="ch-m-emblem"></div></div>
+                  <img class="modal-img" id="ch-m-img" alt="" />
+                  <div class="card-media-scrim" aria-hidden="true"></div>
+                  <div class="modal-hero-meta"><span class="card-type-pill" id="ch-m-cat"></span><span class="meta-badge" id="ch-m-date"></span></div>
+                  <button type="button" class="modal-flip-corner-btn hidden" id="ch-m-flip-btn" title="Reveal Cast / Flip Card (R)" aria-label="Reveal Cast">&#8635;</button>
+                </div>
+                <div class="modal-content">
+                  <div class="modal-title-row">
+                    <div><h2 class="modal-title" id="ch-m-title"></h2><p class="modal-subtitle" id="ch-m-sub"></p></div>
+                    <div class="variant-toggle hidden" id="ch-m-variants" role="group" aria-label="Era variant"></div>
+                    <div class="card-badges"><span class="meta-badge inst-medium-badge hidden" id="ch-m-medium"></span><span class="meta-badge" id="ch-m-sector"></span><span class="meta-badge" id="ch-m-status"></span></div>
+                  </div>
+                  <p class="modal-briefing" id="ch-m-brief"></p>
+                  <div class="modal-grid">
+                    <div class="modal-panel"><span class="intel-label" id="ch-m-ilabel"></span><span class="intel-value" id="ch-m-ival"></span></div>
+                    <div class="modal-panel"><span class="intel-label">${cfg.modalAppearancesLabel || "KEY REFERENCES"}</span><div class="chip-row" id="ch-m-chips"></div></div>
+                  </div>
+                  <div class="modal-connections-wrap"><span class="intel-label">${cfg.modalConnectionsLabel || "CONNECTED ENTRIES"}</span><div class="chip-row" id="ch-m-conns"></div></div>
+                  <details class="field-notes-wrap" id="ch-m-notes-wrap">
+                    <summary class="field-notes-toggle"><span>FIELD NOTES</span><span class="mono-label" id="ch-m-notes-status"></span></summary>
+                    <div class="field-notes-body">
+                      <textarea id="ch-m-notes" class="field-notes-input" rows="3" placeholder="Record local field observations for this dossier..."></textarea>
+                      <div class="field-notes-actions">
+                        <button type="button" class="util-btn" id="ch-m-notes-export">EXPORT NOTES</button>
+                      </div>
+                    </div>
+                  </details>
+                  <div class="modal-actions-bar">
+                    <div class="modal-nav-group">
+                      <button class="util-btn" id="ch-m-prev">&larr; PREV</button>
+                      <button class="util-btn" id="ch-m-next">NEXT &rarr;</button>
+                    </div>
+                    <div class="modal-nav-group">
+                      <button type="button" class="util-btn inst-modal-open-archive hidden" id="ch-m-open-archive">OPEN ARCHIVE &rarr;</button>
+                      <button class="util-btn hidden" id="ch-m-lens" aria-pressed="false">&#9678; LENS (0)</button>
+                      <button class="util-btn" id="ch-m-compare">COMPARE</button>
+                      <button class="util-btn" id="ch-m-pin" aria-pressed="false">&#9733; PIN</button>
+                      <button class="util-btn" id="ch-m-share">COPY SHARE LINK</button>
+                    </div>
                   </div>
                 </div>
-              </details>
-              <div class="modal-actions-bar">
-                <div class="modal-nav-group">
-                  <button class="util-btn" id="ch-m-prev">&larr; PREV</button>
-                  <button class="util-btn" id="ch-m-next">NEXT &rarr;</button>
+              </div>
+              <div class="modal-card modal-card-back" id="ch-modal-back" aria-hidden="true">
+                <div class="modal-back-head">
+                  <span class="card-type-pill modal-back-pill">REAL-WORLD DOSSIER</span>
+                  <div class="modal-back-head-actions">
+                    <button type="button" class="util-btn modal-unflip-btn" id="ch-m-unflip-btn" title="Back to Character (R)">&#8635; BACK TO CHARACTER (R)</button>
+                    <button type="button" class="modal-close modal-back-close" id="ch-modal-back-close" aria-label="Close">&times;</button>
+                  </div>
                 </div>
-                <div class="modal-nav-group">
-                  <button type="button" class="util-btn inst-modal-open-archive hidden" id="ch-m-open-archive">OPEN ARCHIVE &rarr;</button>
-                  <button class="util-btn hidden" id="ch-m-lens" aria-pressed="false">&#9678; LENS (0)</button>
-                  <button class="util-btn" id="ch-m-compare">COMPARE</button>
-                  <button class="util-btn" id="ch-m-pin" aria-pressed="false">&#9733; PIN</button>
-                  <button class="util-btn" id="ch-m-share">COPY SHARE LINK</button>
-                </div>
+                <div class="modal-flip-actor-tabs hidden" id="ch-m-flip-tabs" role="tablist" aria-label="Cast Portrayals"></div>
+                <div class="modal-back-body" id="ch-m-back-body"></div>
               </div>
             </div>
           </div>
@@ -438,6 +454,7 @@
             <div class="shortcut-row"><span>First / Last Card</span><span><kbd>Home</kbd> <kbd>End</kbd></span></div>
             <div class="shortcut-row"><span>Open / View Active Dossier</span><span><kbd>Enter</kbd> <kbd>V</kbd> <kbd>O</kbd></span></div>
             <div class="shortcut-row"><span>Toggle Lens Intel (Dossier Open)</span><span><kbd>Enter</kbd> <kbd>L</kbd></span></div>
+            <div class="shortcut-row"><span>Reveal Cast / Flip Card (Dossier Open)</span><span><kbd>R</kbd></span></div>
             <div class="shortcut-row"><span>Board: Focus / Unfocus Card</span><span><kbd>F</kbd></span></div>
             <div class="shortcut-row"><span>Board: Zoom In / Out / Fit All</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
             <div class="shortcut-row"><span>Board: Toggle Full Screen</span><span><kbd>M</kbd></span></div>
@@ -514,6 +531,8 @@
     let pinnedOnly = false;
     let modalEntry = null;
     let filmModalState = null;
+    let modalCastMatches = [];
+    let activeFlipCastIdx = 0;
     let boardFullscreen = false;
     let hoveredBoardIdx = null;
     let drawerCloseTimer = null;
@@ -1167,6 +1186,12 @@
       renderDirectory();
       if ($("ch-credits-modal") && !$("ch-credits-modal").classList.contains("hidden")) {
         renderCreditsModalContent();
+      }
+      const flipFollowBtn = $("ch-m-flip-follow");
+      if (flipFollowBtn && flipFollowBtn.dataset.personId === personId) {
+        flipFollowBtn.classList.toggle("is-following", willFollow);
+        flipFollowBtn.setAttribute("aria-pressed", String(willFollow));
+        flipFollowBtn.innerHTML = willFollow ? "&#9733; FOLLOWING" : "&#9734; FOLLOW";
       }
       playTone(willFollow ? 680 : 480, 0.05, "triangle", 0.03);
       return willFollow;
@@ -3619,6 +3644,104 @@
       if (lensBtn) lensBtn.setAttribute("aria-pressed", "false");
     }
 
+    function setModalFlipped(flipped) {
+      const modalEl = $("ch-modal");
+      if (!modalEl) return;
+      const isFlipped = Boolean(flipped) && modalCastMatches.length > 0;
+      modalEl.classList.toggle("is-flipped", isFlipped);
+      const frontEl = modalEl.querySelector(".modal-card-front");
+      const backEl = $("ch-modal-back");
+      if (frontEl) frontEl.setAttribute("aria-hidden", isFlipped ? "true" : "false");
+      if (backEl) backEl.setAttribute("aria-hidden", isFlipped ? "false" : "true");
+    }
+
+    function toggleModalFlip() {
+      const modalEl = $("ch-modal");
+      if (!modalEl || !modalCastMatches.length) return;
+      const next = !modalEl.classList.contains("is-flipped");
+      setModalFlipped(next);
+      playTone(next ? 620 : 520, 0.05, "triangle", 0.035);
+    }
+
+    function renderModalBack(dossierTitle = "") {
+      const tabsEl = $("ch-m-flip-tabs");
+      const bodyEl = $("ch-m-back-body");
+      if (!bodyEl) return;
+      if (!modalCastMatches.length) {
+        if (tabsEl) {
+          tabsEl.classList.add("hidden");
+          tabsEl.innerHTML = "";
+        }
+        bodyEl.innerHTML = "";
+        return;
+      }
+      if (activeFlipCastIdx < 0 || activeFlipCastIdx >= modalCastMatches.length) {
+        activeFlipCastIdx = 0;
+      }
+      if (tabsEl) {
+        if (modalCastMatches.length > 1) {
+          tabsEl.classList.remove("hidden");
+          tabsEl.innerHTML = modalCastMatches
+            .map((m, idx) => {
+              const activeCls = idx === activeFlipCastIdx ? " active" : "";
+              const charHint = m.credit.character ? `<span class="modal-flip-tab-char">${esc(m.credit.character)}</span>` : "";
+              return `<button type="button" class="modal-flip-actor-tab${activeCls}" role="tab" aria-selected="${idx === activeFlipCastIdx}" data-cast-idx="${idx}"><span class="modal-flip-tab-name">${esc(m.person.name)}</span>${charHint}</button>`;
+            })
+            .join("");
+          tabsEl.querySelectorAll(".modal-flip-actor-tab").forEach((tab) => {
+            tab.addEventListener("click", () => {
+              const idx = Number(tab.dataset.castIdx);
+              if (!Number.isFinite(idx) || idx === activeFlipCastIdx) return;
+              activeFlipCastIdx = idx;
+              renderModalBack(dossierTitle);
+              playTone(540, 0.035, "sine", 0.025);
+            });
+          });
+        } else {
+          tabsEl.classList.add("hidden");
+          tabsEl.innerHTML = "";
+        }
+      }
+
+      const match = modalCastMatches[activeFlipCastIdx];
+      const { credit, person } = match;
+      const isFollowing = getFollowingSet().has(person.id);
+      const roles = getPersonRoles(person);
+      const characterName = credit.character || dossierTitle || "";
+      const rolesHtml = roles.length
+        ? `<div class="person-roles">${roles.map((r) => `<span class="meta-badge person-role-badge">${esc(r)}</span>`).join("")}</div>`
+        : "";
+
+      bodyEl.innerHTML = `
+        <div class="modal-back-profile">
+          ${renderPersonAvatarHtml(person, "person-avatar-lg modal-back-avatar")}
+          <div class="modal-back-meta">
+            <h2 class="modal-title modal-back-name">${esc(person.name)}</h2>
+            ${rolesHtml}
+            ${characterName ? `<p class="modal-back-portraying"><span class="intel-label">PORTRAYING:</span> <span>${esc(characterName)}</span></p>` : ""}
+          </div>
+        </div>
+        ${person.bio ? `<p class="person-bio modal-back-bio">${esc(person.bio)}</p>` : ""}
+        <div class="modal-back-actions">
+          <button type="button" class="util-btn person-follow-btn${isFollowing ? " is-following" : ""}" id="ch-m-flip-follow" data-person-id="${esc(person.id)}" aria-pressed="${isFollowing}">${isFollowing ? "&#9733; FOLLOWING" : "&#9734; FOLLOW"}</button>
+          <button type="button" class="util-btn modal-flip-profile-btn" id="ch-m-flip-profile">FULL PROFILE &amp; CREDITS &rarr;</button>
+        </div>
+      `;
+
+      const followBtn = $("ch-m-flip-follow");
+      if (followBtn) {
+        followBtn.addEventListener("click", () => {
+          toggleFollowPerson(person.id);
+        });
+      }
+      const profileBtn = $("ch-m-flip-profile");
+      if (profileBtn) {
+        profileBtn.addEventListener("click", () => {
+          openPersonModal(person.id);
+        });
+      }
+    }
+
     function openModal(raw, preserveLens = false) {
       const keepLens = preserveLens && $("ch-modal") && $("ch-modal").classList.contains("is-lens-open");
       const d = resolveEntry(raw);
@@ -3626,6 +3749,36 @@
       modalEntry = raw;
       if (!keepLens) resetLensState();
       recordRecentDossier(activeItem, d);
+
+      // Cast lookup for active dossier
+      const castList = (activeItem && activeItem.credits && Array.isArray(activeItem.credits.cast))
+        ? activeItem.credits.cast
+        : [];
+      modalCastMatches = castList
+        .filter((c) => c && (c.dossierId === d.id || c.dossierId === raw.id))
+        .map((c) => ({ credit: c, person: peopleMap[c.personId] || null }))
+        .filter((m) => m.person);
+      activeFlipCastIdx = 0;
+      if (modalCastMatches.length > 1 && raw.variants && raw.variants.length) {
+        const activeVar = raw.variants.find((v) => v.id === d._variantId);
+        const vTokens = [
+          activeVar && activeVar.label,
+          activeVar && activeVar.id,
+          activeVar && activeVar.eraMatch,
+        ]
+          .filter(Boolean)
+          .map((t) => String(t).toLowerCase());
+        const matchIdx = modalCastMatches.findIndex((m) => {
+          const hay = `${m.credit.character || ""} ${m.credit.role || ""} ${m.credit.variantId || ""}`.toLowerCase();
+          return vTokens.some((tok) => hay.includes(tok));
+        });
+        if (matchIdx !== -1) activeFlipCastIdx = matchIdx;
+      }
+
+      setModalFlipped(false);
+      const flipBtn = $("ch-m-flip-btn");
+      if (flipBtn) flipBtn.classList.toggle("hidden", modalCastMatches.length === 0);
+      renderModalBack(d.title);
 
       const isPinned = getPinnedSet().has(d.id);
       const mp = $("ch-m-pin");
@@ -3654,12 +3807,14 @@
         }
       }
       $("ch-m-emblem").innerHTML = getIcon(d.iconKey);
-      const modalCardEl = $("ch-modal").querySelector(".modal-card");
+      const modalCardEl = $("ch-modal").querySelector(".modal-card-front");
+      const flipInnerEl = $("ch-modal-flip-inner");
+      if (modalCardEl) modalCardEl.classList.toggle("has-cast-flip", modalCastMatches.length > 0);
       const mImg = $("ch-m-img");
       function syncModalOrientation() {
-        if (!modalCardEl) return;
         const isPortrait = mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92;
-        modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
+        if (modalCardEl) modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
+        if (flipInnerEl) flipInnerEl.classList.toggle("is-portrait-modal", isPortrait);
       }
       if (d.image) {
         mImg.onload = syncModalOrientation;
@@ -3667,11 +3822,12 @@
         mImg.alt = d.title;
         mImg.style.objectPosition = d.imagePos || "center top";
         mImg.style.display = "block";
-        mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); };
+        mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); if (flipInnerEl) flipInnerEl.classList.remove("is-portrait-modal"); };
         if (mImg.complete && mImg.naturalWidth) syncModalOrientation();
       } else {
         mImg.style.display = "none";
         if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal");
+        if (flipInnerEl) flipInnerEl.classList.remove("is-portrait-modal");
       }
       $("ch-m-cat").textContent = d.categoryLabel; $("ch-m-date").textContent = d.timelineDate;
       $("ch-m-title").textContent = d.title; $("ch-m-sub").textContent = d.subtitle;
@@ -3808,6 +3964,11 @@
       const film = films[safeIdx];
       filmModalState = { films, index: safeIdx, branchTitle: branchTitle || "FILM TIMELINE" };
       modalEntry = null;
+      modalCastMatches = [];
+      activeFlipCastIdx = 0;
+      setModalFlipped(false);
+      const flipBtn = $("ch-m-flip-btn");
+      if (flipBtn) flipBtn.classList.add("hidden");
       resetLensState();
 
       const mp = $("ch-m-pin");
@@ -3818,7 +3979,9 @@
       const emblemEl = $("ch-m-emblem");
       if (emblemEl) emblemEl.innerHTML = getIcon(activeItem && activeItem.icons ? Object.keys(activeItem.icons)[0] : "");
 
-      const modalCardEl = $("ch-modal").querySelector(".modal-card");
+      const modalCardEl = $("ch-modal").querySelector(".modal-card-front");
+      const flipInnerEl = $("ch-modal-flip-inner");
+      if (modalCardEl) modalCardEl.classList.remove("has-cast-flip");
       const mImg = $("ch-m-img");
       const allEntries = getEntries(activeItem);
       const dossierIds = Array.isArray(film.dossiers) ? film.dossiers : [];
@@ -3828,9 +3991,9 @@
 
       const coverSrc = film.image || film.coverImage || (validDossiers[0] && validDossiers[0].image) || "";
       function syncModalOrientation() {
-        if (!modalCardEl) return;
         const isPortrait = mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92;
-        modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
+        if (modalCardEl) modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
+        if (flipInnerEl) flipInnerEl.classList.toggle("is-portrait-modal", isPortrait);
       }
       if (coverSrc) {
         mImg.onload = syncModalOrientation;
@@ -3838,11 +4001,12 @@
         mImg.alt = film.title || "Film poster";
         mImg.style.objectPosition = "center center";
         mImg.style.display = "block";
-        mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); };
+        mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); if (flipInnerEl) flipInnerEl.classList.remove("is-portrait-modal"); };
         if (mImg.complete && mImg.naturalWidth) syncModalOrientation();
       } else {
         mImg.style.display = "none";
         if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal");
+        if (flipInnerEl) flipInnerEl.classList.remove("is-portrait-modal");
       }
 
       const numLabel = film.number != null
@@ -3935,6 +4099,12 @@
       const modalEl = $("ch-modal");
       const boardEl = $("ch-board");
       filmModalState = null;
+      modalCastMatches = [];
+      activeFlipCastIdx = 0;
+      const flipBtn = $("ch-m-flip-btn");
+      if (flipBtn) flipBtn.classList.add("hidden");
+      const frontCard = modalEl && modalEl.querySelector(".modal-card-front");
+      if (frontCard) frontCard.classList.remove("has-cast-flip");
       resetLensState();
       if (drawerCloseTimer) {
         clearTimeout(drawerCloseTimer);
@@ -3953,6 +4123,7 @@
         drawerCloseTimer = setTimeout(() => {
           modalEl.classList.add("hidden");
           modalEl.classList.remove("is-side-drawer", "is-closing");
+          setModalFlipped(false);
           drawerCloseTimer = null;
           syncSelectedBoardNode();
         }, 300);
@@ -3961,6 +4132,7 @@
       if (modalEl) {
         modalEl.classList.add("hidden");
         modalEl.classList.remove("is-side-drawer", "is-closing");
+        setModalFlipped(false);
       }
       syncSelectedBoardNode();
     }
@@ -4330,8 +4502,11 @@
     }
 
     $("ch-modal-close").addEventListener("click", () => closeModal(false));
+    if ($("ch-modal-back-close")) $("ch-modal-back-close").addEventListener("click", () => closeModal(false));
+    if ($("ch-m-flip-btn")) $("ch-m-flip-btn").addEventListener("click", () => toggleModalFlip());
+    if ($("ch-m-unflip-btn")) $("ch-m-unflip-btn").addEventListener("click", () => toggleModalFlip());
     $("ch-modal").addEventListener("click", (e) => {
-      if (e.target === $("ch-modal") || e.target === $("ch-modal-stage")) closeModal(false);
+      if (e.target === $("ch-modal") || e.target === $("ch-modal-stage") || e.target === $("ch-modal-flip-scene")) closeModal(false);
     });
     $("ch-prev").addEventListener("click", () => setActiveIndex(activeIndex - 1));
     $("ch-next").addEventListener("click", () => setActiveIndex(activeIndex + 1));
@@ -4572,6 +4747,11 @@
       if (modalVisible) {
         if (e.key === "ArrowRight") { e.preventDefault(); stepModal(1); return; }
         if (e.key === "ArrowLeft") { e.preventDefault(); stepModal(-1); return; }
+        if (e.key.toLowerCase() === "r" && modalCastMatches.length > 0) {
+          e.preventDefault();
+          toggleModalFlip();
+          return;
+        }
         const isLensKey = e.key.toLowerCase() === "l" || e.key === "Enter";
         const insideModalControl = e.key === "Enter" && e.target && modalEl.contains(e.target) && e.target.closest("button, a, input, select, textarea, [role='button']");
         if (isLensKey && !insideModalControl && !e.metaKey && !e.ctrlKey && !e.altKey) {
