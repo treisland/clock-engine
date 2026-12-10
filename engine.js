@@ -526,6 +526,14 @@
     let focusedBoardNodeId = null;
     let activeBoardBranch = null;
     let boardLayout = "network";
+    let lensLayout = (() => {
+      try {
+        const saved = localStorage.getItem(`${prefix}:lensLayout`);
+        return ["compact", "list", "grid"].includes(saved) ? saved : "list";
+      } catch {
+        return "list";
+      }
+    })();
     const selectedVariants = {};
     const prevValues = { days: "", hours: "", minutes: "", seconds: "" };
 
@@ -3728,10 +3736,18 @@
             lensPanel.classList.remove("hidden");
             if ($("ch-modal")) $("ch-modal").classList.add("is-lens-open");
           }
+          lensPanel.dataset.lensLayout = lensLayout;
           lensPanel.innerHTML = `
             <div class="lens-panel-head">
-              <span class="card-type-pill">IN-UNIVERSE LENS</span>
-              <span class="mono-label">${unlockedLens.length} INTEL NODE${unlockedLens.length === 1 ? "" : "S"}</span>
+              <div class="lens-panel-meta">
+                <span class="card-type-pill">IN-UNIVERSE LENS</span>
+                <span class="mono-label">${unlockedLens.length} INTEL NODE${unlockedLens.length === 1 ? "" : "S"}</span>
+              </div>
+              <div class="lens-layout-toggle" role="group" aria-label="Lens card layout">
+                <button type="button" class="lens-layout-btn${lensLayout === "compact" ? " active" : ""}" data-lens-layout="compact" title="Compact list">COMPACT</button>
+                <button type="button" class="lens-layout-btn${lensLayout === "list" ? " active" : ""}" data-lens-layout="list" title="Spacious single-row list">LIST</button>
+                <button type="button" class="lens-layout-btn${lensLayout === "grid" ? " active" : ""}" data-lens-layout="grid" title="2-column grid">GRID</button>
+              </div>
             </div>
             <div class="lens-cards-grid">
               ${unlockedLens.map((c, idx) => {
@@ -3750,6 +3766,19 @@
               }).join("")}
             </div>
           `;
+          lensPanel.querySelectorAll(".lens-layout-btn").forEach((lbtn) => {
+            lbtn.addEventListener("click", () => {
+              const nextLayout = lbtn.dataset.lensLayout;
+              if (!["compact", "list", "grid"].includes(nextLayout)) return;
+              lensLayout = nextLayout;
+              lensPanel.dataset.lensLayout = nextLayout;
+              try { localStorage.setItem(`${prefix}:lensLayout`, nextLayout); } catch {}
+              lensPanel.querySelectorAll(".lens-layout-btn").forEach((b) => {
+                b.classList.toggle("active", b.dataset.lensLayout === nextLayout);
+              });
+              playTone(540, 0.035, "sine", 0.025);
+            });
+          });
         } else {
           resetLensState();
           lensBtn.classList.add("hidden");
