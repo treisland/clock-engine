@@ -3460,7 +3460,7 @@
         });
       }
 
-      const lensToggleBtn = $("ch-m-lens-toggle");
+      const lensToggleBtn = $("ch-m-lens");
       if (lensToggleBtn) lensToggleBtn.classList.add("hidden");
 
       const modalEl = $("ch-modal");
@@ -4102,7 +4102,7 @@
         if (e.key === "ArrowRight") { e.preventDefault(); stepModal(1); return; }
         if (e.key === "ArrowLeft") { e.preventDefault(); stepModal(-1); return; }
         if (e.key.toLowerCase() === "l" && !e.metaKey && !e.ctrlKey && !e.altKey) {
-          const lensBtn = $("ch-m-lens-toggle");
+          const lensBtn = $("ch-m-lens");
           if (lensBtn && !lensBtn.classList.contains("hidden")) {
             e.preventDefault();
             lensBtn.click();
