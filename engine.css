@@ -1341,6 +1341,20 @@ body.board-fullscreen-open {
   flex-direction: column;
   gap: 12px;
   pointer-events: auto;
+  opacity: 0;
+  transform: translateX(18px) scale(0.97);
+  transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1), transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#ch-modal.is-lens-open .lens-panel:not(.is-lens-closing) {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+}
+
+.lens-panel.is-lens-closing {
+  opacity: 0;
+  transform: translateX(18px) scale(0.97);
+  pointer-events: none;
 }
 
 .lens-panel-head {
@@ -3003,10 +3017,33 @@ body.board-fullscreen-open {
 .folder-shelf-chevron {
   font-size: 0.8rem;
   color: var(--accent-primary);
+  transition: transform 350ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.folder-shelf.is-collapsed .folder-shelf-grid {
-  display: none;
+.folder-shelf-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 500ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease;
+}
+
+.folder-shelf-grid {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.folder-shelf.is-collapsed .folder-shelf-collapse {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lens-panel,
+  .folder-shelf-collapse,
+  .folder-shelf-chevron {
+    transition: none;
+  }
 }
 
 /* Custom User Watchlists Strip */

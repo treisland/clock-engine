@@ -1866,7 +1866,7 @@
               <span class="picker-lane-title">${esc(f.label)}</span>
               <span class="mono-label picker-lane-count">${shelfItems.length}</span>
             </button>
-            <div class="show-grid folder-shelf-grid"></div>
+            <div class="folder-shelf-collapse"><div class="show-grid folder-shelf-grid"></div></div>
           `;
           const headBtn = shelf.querySelector(".folder-shelf-head");
           const grid = shelf.querySelector(".folder-shelf-grid");
@@ -1895,7 +1895,7 @@
               <span class="picker-lane-title">OTHER ARCHIVES</span>
               <span class="mono-label picker-lane-count">${unfoldered.length}</span>
             </button>
-            <div class="show-grid folder-shelf-grid"></div>
+            <div class="folder-shelf-collapse"><div class="show-grid folder-shelf-grid"></div></div>
           `;
           const headBtn = shelf.querySelector(".folder-shelf-head");
           const grid = shelf.querySelector(".folder-shelf-grid");
@@ -4169,16 +4169,41 @@
       copyShareUrl(url, "DOSSIER SHARE LINK COPIED");
     });
 
+    let lensHideTimer = null;
     if ($("ch-m-lens")) {
       $("ch-m-lens").addEventListener("click", () => {
         const modalEl = $("ch-modal");
         const lensPanel = $("ch-lens-panel");
         const btn = $("ch-m-lens");
         if (!modalEl || !lensPanel || !lensPanel.innerHTML) return;
-        const isOpen = modalEl.classList.toggle("is-lens-open");
-        lensPanel.classList.toggle("hidden", !isOpen);
-        btn.setAttribute("aria-pressed", String(isOpen));
-        playTone(isOpen ? 680 : 480, 0.045, "triangle", 0.03);
+        if (lensHideTimer) {
+          clearTimeout(lensHideTimer);
+          lensHideTimer = null;
+        }
+        const opening = !modalEl.classList.contains("is-lens-open") || lensPanel.classList.contains("is-lens-closing");
+        if (opening) {
+          lensPanel.classList.remove("hidden", "is-lens-closing");
+          void lensPanel.offsetWidth;
+          modalEl.classList.add("is-lens-open");
+          btn.setAttribute("aria-pressed", "true");
+          playTone(680, 0.045, "triangle", 0.03);
+        } else {
+          btn.setAttribute("aria-pressed", "false");
+          playTone(480, 0.045, "triangle", 0.03);
+          if (reducedMotion) {
+            lensPanel.classList.add("hidden");
+            lensPanel.classList.remove("is-lens-closing");
+            modalEl.classList.remove("is-lens-open");
+          } else {
+            lensPanel.classList.add("is-lens-closing");
+            lensHideTimer = setTimeout(() => {
+              lensPanel.classList.add("hidden");
+              lensPanel.classList.remove("is-lens-closing");
+              modalEl.classList.remove("is-lens-open");
+              lensHideTimer = null;
+            }, 300);
+          }
+        }
       });
     }
 
