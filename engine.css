@@ -664,37 +664,6 @@ kbd { font-family: var(--font-mono); font-size: 0.72rem; padding: 2px 6px; borde
   font-size: 0.68rem;
 }
 
-/* Next Up Cross-Show Digest Strip */
-.next-up-strip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.next-up-pill {
-  appearance: none;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 0.65rem;
-  letter-spacing: 0.05em;
-  padding: 4px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.next-up-pill strong {
-  color: var(--accent-primary);
-}
-
-.next-up-pill:hover {
-  border-color: var(--accent-primary);
-  color: #ffffff;
-}
-
 .countdown-meta-right {
   display: flex;
   align-items: center;
@@ -1993,4 +1962,155 @@ body.board-fullscreen-open {
   line-height: 1;
   color: var(--accent-primary);
 }
+
+/* =========================================================
+   TRE-47: Watch Order / Continuity View
+   ========================================================= */
+.wo-toolbar {
+  gap: 12px;
+}
+
+.wo-filter-groups {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wo-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 14px;
+}
+
+.wo-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wo-order-badge {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.wo-priority-badge.pri-essential {
+  color: var(--accent-primary);
+  border-color: rgba(0, 230, 118, 0.45);
+  background: rgba(0, 230, 118, 0.12);
+}
+
+.wo-priority-badge.pri-recommended {
+  color: var(--accent-gold);
+  border-color: rgba(245, 196, 81, 0.45);
+  background: rgba(245, 196, 81, 0.12);
+}
+
+.wo-priority-badge.pri-deep-lore {
+  color: var(--text-secondary);
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.wo-title-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wo-meta-sub {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.wo-detail-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.wo-detail-label {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.12em;
+  color: var(--accent-primary);
+}
+
+.wo-detail-text {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.48;
+  color: var(--text-secondary);
+}
+
+/* =========================================================
+   TRE-48: GitHub Repo Link in Header & Footer
+   ========================================================= */
+.repo-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.repo-gh-icon {
+  flex-shrink: 0;
+}
+
+.hub-footer {
+  margin-top: 12px;
+  padding: 16px 4px 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.hub-footer-note {
+  color: var(--text-secondary);
+}
+
+.hub-footer-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-primary);
+  text-decoration: none;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.hub-footer-link:hover {
+  color: #ffffff;
+  border-color: var(--accent-primary);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+@media (max-width: 520px) {
+  .wo-list {
+    grid-template-columns: 1fr;
+  }
+}
+
 
