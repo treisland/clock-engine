@@ -27,17 +27,49 @@
         ${
           showHubBar
             ? `<nav class="hub-bar" aria-label="Hub Switcher">
-                <div class="hub-brand">
+                <button type="button" class="hub-brand" id="ch-hub-home-btn" title="Return to Hub Home">
                   <span class="hub-logo">${cfg.hubLogo || "CLOCK-HUB"}</span>
                   <span class="hub-tag">${cfg.hubTag || ""}</span>
-                </div>
+                </button>
                 <div class="hub-controls">
                   <div class="next-up-strip" id="ch-next-up" aria-label="Upcoming drops"></div>
+                  <button class="util-btn hidden" id="ch-hub-back-btn" title="Back to Hub Home">&#8592; HUB</button>
                   <button class="util-btn hidden" id="ch-open-trailer" title="Watch Trailer">&#9654; TRAILER</button>
-                  <button class="util-btn" id="ch-share-show" title="Copy shareable link to this show/film">SHARE LINK</button>
+                  <button class="util-btn hidden" id="ch-share-show" title="Copy shareable link to this show/film">SHARE LINK</button>
                   <button class="util-btn hub-browse-btn" id="ch-open-picker">${cfg.browseButtonLabel || "BROWSE &#9662;"}</button>
                 </div>
-              </nav>`
+              </nav>
+
+              <section class="hub-home hidden" id="ch-hub-home" aria-label="Show and Film Directory">
+                <div class="hub-home-toolbar">
+                  <div class="picker-title-group">
+                    <span class="card-type-pill">${cfg.directoryPill || "DIRECTORY"}</span>
+                    <h1 class="hub-home-title">${cfg.directoryTitle || "SELECT ARCHIVE"}</h1>
+                  </div>
+                  <div class="picker-filters">
+                    <input type="search" id="ch-home-search" class="search-input" placeholder="Search shows, films, genres..." />
+                    ${
+                      cfg.mediumFilters && cfg.mediumFilters.length
+                        ? `<div class="view-toggle" id="ch-home-medium-group" role="group" aria-label="Filter by medium">
+                            ${cfg.mediumFilters
+                              .map(
+                                (m, i) =>
+                                  `<button class="util-btn${i === 0 ? " active" : ""}" data-medium="${m.id}">${m.label}</button>`
+                              )
+                              .join("")}
+                          </div>`
+                        : ""
+                    }
+                    <div class="view-toggle" id="ch-home-status-group" role="group" aria-label="Filter by status">
+                      <button class="util-btn active" data-status="all">ALL</button>
+                      <button class="util-btn" data-status="countdown">COUNTDOWNS</button>
+                      <button class="util-btn" data-status="archive">ARCHIVES</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="picker-spotlight hidden" id="ch-home-spotlight"></div>
+                <div class="picker-body" id="ch-home-body"></div>
+              </section>`
             : ""
         }
 
@@ -574,8 +606,8 @@
       const activate = () => {
         if (c.isExternal && c.externalUrl) window.open(c.externalUrl, "_blank", "noopener,noreferrer");
         else {
-          loadItem(c.id);
-          $("ch-picker-modal").classList.add("hidden");
+          loadItem(c.id, false, hubHomeActive);
+          if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
           playTone(680, 0.06, "triangle", 0.04);
         }
       };
@@ -605,8 +637,7 @@
       return tile;
     }
 
-    function renderSpotlight(catalogList) {
-      const spot = $("ch-picker-spotlight");
+    function renderSpotlightInto(spot, catalogList) {
       if (!spot) return;
       const showSpotlight = !pickerQuery.trim() && pickerStatus === "all" && catalogList.length > 0;
       if (!showSpotlight) {
@@ -647,8 +678,8 @@
       spot.querySelector(".spotlight-open").addEventListener("click", () => {
         if (featured.isExternal && featured.externalUrl) window.open(featured.externalUrl, "_blank", "noopener,noreferrer");
         else {
-          loadItem(featured.id);
-          $("ch-picker-modal").classList.add("hidden");
+          loadItem(featured.id, false, hubHomeActive);
+          if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
           playTone(680, 0.06, "triangle", 0.04);
         }
       });
@@ -684,14 +715,16 @@
           btn.title = `Jump to ${item.title} (${preset.label})`;
         }
         btn.addEventListener("click", () => {
-          if (!activeItem || activeItem.id !== item.id) { loadItem(item.id); playTone(620, 0.05, "triangle", 0.04); }
+          if (hubHomeActive || !activeItem || activeItem.id !== item.id) {
+            loadItem(item.id, false, hubHomeActive);
+            playTone(620, 0.05, "triangle", 0.04);
+          }
         });
         wrap.appendChild(btn);
       });
     }
 
-    function renderDirectory() {
-      const body = $("ch-picker-body");
+    function renderDirectoryInto(spot, body) {
       if (!body) return;
       body.innerHTML = "";
       const q = pickerQuery.trim().toLowerCase();
@@ -703,7 +736,7 @@
         return mMed && mStat && mQ;
       });
 
-      renderSpotlight(matches);
+      renderSpotlightInto(spot, matches);
 
       if (!matches.length) {
         body.innerHTML = `<p class="mono-label picker-empty">No matching shows or films found.</p>`;
@@ -741,11 +774,79 @@
       }
     }
 
+    function renderDirectory() {
+      syncDirectoryControls();
+      renderDirectoryInto($("ch-picker-spotlight"), $("ch-picker-body"));
+      renderDirectoryInto($("ch-home-spotlight"), $("ch-home-body"));
+    }
+
+    function syncDirectoryControls() {
+      if ($("ch-picker-search") && $("ch-picker-search").value !== pickerQuery) $("ch-picker-search").value = pickerQuery;
+      if ($("ch-home-search") && $("ch-home-search").value !== pickerQuery) $("ch-home-search").value = pickerQuery;
+      ["ch-medium-group", "ch-home-medium-group"].forEach((gid) => {
+        const g = $(gid);
+        if (g) Array.from(g.children).forEach((x) => x.classList.toggle("active", x.dataset.medium === pickerMedium));
+      });
+      ["ch-status-group", "ch-home-status-group"].forEach((gid) => {
+        const g = $(gid);
+        if (g) Array.from(g.children).forEach((x) => x.classList.toggle("active", x.dataset.status === pickerStatus));
+      });
+    }
+
+    let hubHomeActive = false;
+    function enterHubHome(pushHistory = true) {
+      if (cfg.showHubBar === false) return;
+      closeModal(true);
+      if (boardFullscreen) setBoardFullscreen(false);
+      hubHomeActive = true;
+      const shell = root.querySelector(".app-shell");
+      if (shell) shell.classList.add("is-hub-home");
+      if ($("ch-hub-home")) $("ch-hub-home").classList.remove("hidden");
+      if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
+      if ($("ch-hub-back-btn")) $("ch-hub-back-btn").classList.add("hidden");
+      if ($("ch-open-trailer")) $("ch-open-trailer").classList.add("hidden");
+      if ($("ch-share-show")) $("ch-share-show").classList.add("hidden");
+      document.title = cfg.hubTitle || `${cfg.hubLogo || "CLOCK-HUB"} // ${cfg.hubTag || "DIRECTORY"}`;
+      if (cfg.queryParam) {
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.delete(cfg.queryParam);
+          u.searchParams.delete("card");
+          if (pushHistory) window.history.pushState({ hubHome: true }, "", u.toString());
+          else window.history.replaceState({ hubHome: true }, "", u.toString());
+        } catch {}
+      }
+      renderNextUpStrip();
+      renderDirectory();
+    }
+
+    function exitHubHome() {
+      hubHomeActive = false;
+      const shell = root.querySelector(".app-shell");
+      if (shell) shell.classList.remove("is-hub-home");
+      if ($("ch-hub-home")) $("ch-hub-home").classList.add("hidden");
+      if ($("ch-hub-back-btn") && cfg.hubHome !== false) $("ch-hub-back-btn").classList.remove("hidden");
+      if ($("ch-share-show")) $("ch-share-show").classList.remove("hidden");
+    }
+
     if (cfg.showHubBar !== false) {
+      if ($("ch-hub-home-btn")) {
+        $("ch-hub-home-btn").addEventListener("click", () => {
+          if (!hubHomeActive) { enterHubHome(true); playTone(520, 0.05, "triangle", 0.04); }
+        });
+      }
+      if ($("ch-hub-back-btn")) {
+        $("ch-hub-back-btn").addEventListener("click", () => {
+          enterHubHome(true);
+          playTone(520, 0.05, "triangle", 0.04);
+        });
+      }
       $("ch-open-picker").addEventListener("click", () => { renderDirectory(); $("ch-picker-modal").classList.remove("hidden"); $("ch-picker-search").focus(); });
       $("ch-picker-close").addEventListener("click", () => $("ch-picker-modal").classList.add("hidden"));
       $("ch-picker-modal").addEventListener("click", (e) => { if (e.target === $("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden"); });
-      $("ch-picker-search").addEventListener("input", (e) => { pickerQuery = e.target.value; renderDirectory(); });
+      ["ch-picker-search", "ch-home-search"].forEach((sid) => {
+        if ($(sid)) $(sid).addEventListener("input", (e) => { pickerQuery = e.target.value; renderDirectory(); });
+      });
       if ($("ch-share-show")) {
         $("ch-share-show").addEventListener("click", () => {
           if (!activeItem) return;
@@ -761,20 +862,22 @@
           if (trailer) openTheater(activeItem.title, trailer);
         });
       }
-      if ($("ch-medium-group")) {
-        Array.from($("ch-medium-group").children).forEach((b) => b.addEventListener("click", () => {
-          pickerMedium = b.dataset.medium;
-          Array.from($("ch-medium-group").children).forEach((x) => x.classList.toggle("active", x === b));
-          renderDirectory();
-        }));
-      }
-      if ($("ch-status-group")) {
-        Array.from($("ch-status-group").children).forEach((b) => b.addEventListener("click", () => {
-          pickerStatus = b.dataset.status;
-          Array.from($("ch-status-group").children).forEach((x) => x.classList.toggle("active", x === b));
-          renderDirectory();
-        }));
-      }
+      ["ch-medium-group", "ch-home-medium-group"].forEach((gid) => {
+        if ($(gid)) {
+          Array.from($(gid).children).forEach((b) => b.addEventListener("click", () => {
+            pickerMedium = b.dataset.medium;
+            renderDirectory();
+          }));
+        }
+      });
+      ["ch-status-group", "ch-home-status-group"].forEach((gid) => {
+        if ($(gid)) {
+          Array.from($(gid).children).forEach((b) => b.addEventListener("click", () => {
+            pickerStatus = b.dataset.status;
+            renderDirectory();
+          }));
+        }
+      });
     }
 
     function applyTheme(themeId) {
@@ -1841,7 +1944,8 @@
     resizeCanvas(); initParticles(); animateCanvas();
     window.addEventListener("resize", () => { resizeCanvas(); initParticles(); });
 
-    function loadItem(itemId, preserveCardParam = false) {
+    function loadItem(itemId, preserveCardParam = false, pushHistory = false) {
+      exitHubHome();
       closeModal(true);
       const item = cfg.items[itemId] || cfg.items[cfg.defaultItem] || Object.values(cfg.items)[0];
       activeItem = item;
@@ -1851,7 +1955,8 @@
           const u = new URL(window.location.href);
           u.searchParams.set(cfg.queryParam, item.id);
           if (!preserveCardParam) u.searchParams.delete("card");
-          window.history.replaceState(null, "", u.toString());
+          if (pushHistory) window.history.pushState({ show: item.id }, "", u.toString());
+          else window.history.replaceState({ show: item.id }, "", u.toString());
         } catch {}
       }
       const trailerBtn = $("ch-open-trailer");
@@ -1891,18 +1996,39 @@
       updatePinnedCount(); initFilters(); renderNextUpStrip(); applyFilters(); initParticles();
     }
 
-    const params = new URLSearchParams(window.location.search);
-    const initial = (cfg.queryParam && params.get(cfg.queryParam)) || localStorage.getItem(`${prefix}_active`) || cfg.defaultItem;
-    const initialCard = params.get("card");
-    loadItem(initial, Boolean(initialCard));
-    if (initialCard) {
-      const idx = filteredEntries.findIndex((x) => x.id === initialCard);
+    function openCardFromUrl(cardId) {
+      if (!cardId) return;
+      const idx = filteredEntries.findIndex((x) => x.id === cardId);
       if (idx !== -1) {
         setActiveIndex(idx, false);
         const raw = filteredEntries[idx];
         if (!isLocked(resolveEntry(raw))) openModal(raw);
         else showToast("DOSSIER REDACTED BY SPOILER GUARD");
       }
+    }
+
+    window.addEventListener("popstate", () => {
+      if (cfg.showHubBar === false) return;
+      const p = new URLSearchParams(window.location.search);
+      const showParam = cfg.queryParam ? p.get(cfg.queryParam) : null;
+      const cardParam = p.get("card");
+      if (!showParam && cfg.hubHome !== false) {
+        enterHubHome(false);
+      } else if (showParam) {
+        loadItem(showParam, Boolean(cardParam), false);
+        openCardFromUrl(cardParam);
+      }
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    const paramShow = cfg.queryParam ? params.get(cfg.queryParam) : null;
+    const initialCard = params.get("card");
+    if (cfg.showHubBar !== false && cfg.hubHome !== false && !paramShow) {
+      enterHubHome(false);
+    } else {
+      const initial = paramShow || localStorage.getItem(`${prefix}_active`) || cfg.defaultItem;
+      loadItem(initial, Boolean(initialCard), false);
+      openCardFromUrl(initialCard);
     }
   }
 
