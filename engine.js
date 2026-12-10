@@ -33,7 +33,6 @@
                 </div>
                 <div class="hub-controls">
                   <div class="next-up-strip" id="ch-next-up" aria-label="Upcoming drops"></div>
-                  <div class="quick-show-pills" id="ch-quick-pills" role="group"></div>
                   <button class="util-btn hub-browse-btn" id="ch-open-picker">${cfg.browseButtonLabel || "BROWSE &#9662;"}</button>
                 </div>
               </nav>`
@@ -410,21 +409,6 @@
           if (!activeItem || activeItem.id !== item.id) { loadItem(item.id); playTone(620, 0.05, "triangle", 0.04); }
         });
         wrap.appendChild(btn);
-      });
-    }
-
-    function renderQuickPills() {
-      const el = $("ch-quick-pills");
-      if (!el) return;
-      el.innerHTML = "";
-      (cfg.catalog || []).filter((c) => !c.isExternal).forEach((c) => {
-        const btn = document.createElement("button");
-        btn.className = `util-btn${activeItem && activeItem.id === c.id ? " active" : ""}`;
-        btn.textContent = c.title;
-        btn.addEventListener("click", () => {
-          if (!activeItem || activeItem.id !== c.id) { loadItem(c.id); playTone(620, 0.05, "triangle", 0.04); }
-        });
-        el.appendChild(btn);
       });
     }
 
@@ -1205,7 +1189,7 @@
 
       currentCategory = "all"; currentSector = "all"; searchQuery = ""; pinnedOnly = false;
       $("ch-search").value = ""; $("ch-btn-pinned").setAttribute("aria-pressed", "false");
-      updatePinnedCount(); initFilters(); renderQuickPills(); renderNextUpStrip(); applyFilters(); initParticles();
+      updatePinnedCount(); initFilters(); renderNextUpStrip(); applyFilters(); initParticles();
     }
 
     const params = new URLSearchParams(window.location.search);

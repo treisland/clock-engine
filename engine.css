@@ -70,7 +70,6 @@ html, body {
 }
 .hub-tag { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.1em; color: var(--text-secondary); }
 .hub-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.quick-show-pills { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .hub-browse-btn { border-color: var(--accent-primary) !important; color: var(--accent-primary) !important; background: rgba(255,255,255,0.05) !important; }
 
 /* Masthead */
