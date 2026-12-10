@@ -44,6 +44,7 @@
                   <button class="util-btn" id="ch-open-cmd" title="Command Palette (Cmd/Ctrl+K)">&#8984;K</button>
                   <button class="util-btn hidden" id="ch-hub-back-btn" title="Back to Hub Home">&#8592; HUB</button>
                   <button class="util-btn hidden" id="ch-open-trailer" title="Watch Trailer">&#9654; TRAILER</button>
+                  <button class="util-btn hidden" id="ch-btn-credits" title="View Cast &amp; Crew">CAST &amp; CREW</button>
                   <button class="util-btn hidden" id="ch-share-show" title="Copy shareable link to this show/film">SHARE LINK</button>
                   ${cfg.about ? `<button class="util-btn" id="ch-open-about" title="About this archive">${cfg.about.navLabel || "ABOUT"}</button>` : ""}
                   ${
@@ -212,6 +213,7 @@
                 <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" title="Toggle Full-Screen Conspiracy Board (Desktop)">&#x26F6; FULL SCREEN</button>
               </div>
             </div>
+            <div class="board-branch-bar hidden" id="ch-board-branch-bar" role="group" aria-label="Continuity branches"></div>
             <div class="board-canvas" id="ch-board-canvas">
               <div class="board-surface" id="ch-board-surface">
                 <svg class="board-strings" id="ch-board-strings" aria-hidden="true"></svg>
@@ -288,6 +290,24 @@
         <div class="modal-card about-modal-card">
           <button class="modal-close" id="ch-about-close" aria-label="Close">&times;</button>
           <div class="about-modal-body" id="ch-about-modal-body"></div>
+        </div>
+      </div>
+
+      <div class="modal-backdrop hidden credits-backdrop" id="ch-credits-modal" role="dialog" aria-modal="true" aria-label="Cast and Crew">
+        <div class="modal-card credits-modal-card">
+          <button class="modal-close" id="ch-credits-close" aria-label="Close">&times;</button>
+          <div class="credits-header">
+            <span class="card-type-pill" id="ch-credits-pill">CAST &amp; CREW</span>
+            <h2 class="modal-title" id="ch-credits-title"></h2>
+          </div>
+          <div class="credits-body" id="ch-credits-body"></div>
+        </div>
+      </div>
+
+      <div class="modal-backdrop hidden person-backdrop" id="ch-person-modal" role="dialog" aria-modal="true" aria-label="Person Profile">
+        <div class="modal-card person-modal-card">
+          <button class="modal-close" id="ch-person-close" aria-label="Close">&times;</button>
+          <div class="person-modal-body" id="ch-person-body"></div>
         </div>
       </div>
 
@@ -465,6 +485,7 @@
     let stageHovered = false;
     let pinnedOnly = false;
     let modalEntry = null;
+    let filmModalState = null;
     let boardFullscreen = false;
     let hoveredBoardIdx = null;
     let drawerCloseTimer = null;
@@ -475,6 +496,7 @@
     let boardPanY = 0;
     let boardPosMap = {};
     let focusedBoardNodeId = null;
+    let activeBoardBranch = null;
     const selectedVariants = {};
     const prevValues = { days: "", hours: "", minutes: "", seconds: "" };
 
@@ -550,6 +572,14 @@
     }
     function getEntries(item) { return (item && (item.dossiers || item.briefings)) || []; }
     function getSector(entry) { return entry.era || entry.universe || entry.sector || ""; }
+    function entryHasBranch(d, branchId) {
+      if (!d || !branchId) return false;
+      if (Array.isArray(d.branches)) return d.branches.includes(branchId);
+      if (typeof d.branches === "string") return d.branches === branchId;
+      if (Array.isArray(d.branch)) return d.branch.includes(branchId);
+      if (typeof d.branch === "string") return d.branch === branchId;
+      return false;
+    }
     function getIcon(key) {
       const icons = (activeItem && activeItem.icons) || {};
       return icons[key] || icons[Object.keys(icons)[0]] || "";
@@ -657,6 +687,7 @@
 
     // Episodes Watch Tracking & Spoiler Sync
     let activeSeasonNum = null;
+    let activeInstallmentBranch = null;
     let woPriorityFilter = "all";
     let woMediumFilter = "all";
     function getWatchedOrderSet(showId) {
@@ -796,6 +827,327 @@
     if ($("ch-theater-modal")) {
       $("ch-theater-modal").addEventListener("click", (e) => {
         if (e.target === $("ch-theater-modal")) closeTheater();
+      });
+    }
+
+    // People, Credits & Following (Phase 3)
+    const peopleMap = {};
+    const peopleList = [];
+    if (Array.isArray(cfg.people)) {
+      cfg.people.forEach((p) => {
+        if (!p || !p.id) return;
+        peopleMap[p.id] = p;
+        peopleList.push(p);
+      });
+    } else if (cfg.people && typeof cfg.people === "object") {
+      Object.entries(cfg.people).forEach(([k, p]) => {
+        if (!p) return;
+        const norm = p.id ? p : { ...p, id: k };
+        peopleMap[norm.id] = norm;
+        peopleList.push(norm);
+      });
+    }
+
+    const CREDIT_SECTIONS = [
+      { key: "creators", label: "CREATORS" },
+      { key: "directors", label: "DIRECTORS" },
+      { key: "writers", label: "WRITERS" },
+      { key: "cast", label: "CAST" },
+    ];
+    const FOLLOW_STORAGE_KEY = "lore-clock:following";
+
+    function getAllShowsMap() {
+      const map = {};
+      if (cfg.items && typeof cfg.items === "object") {
+        Object.entries(cfg.items).forEach(([k, v]) => {
+          if (v) map[v.id || k] = v;
+        });
+      }
+      if (Array.isArray(cfg.shows)) {
+        cfg.shows.forEach((s) => {
+          if (s && s.id && !map[s.id]) map[s.id] = s;
+        });
+      } else if (cfg.shows && typeof cfg.shows === "object") {
+        Object.entries(cfg.shows).forEach(([k, v]) => {
+          if (v && !map[v.id || k]) map[v.id || k] = v;
+        });
+      }
+      return map;
+    }
+
+    function getPersonRoles(person) {
+      if (!person || !person.roles) return [];
+      return Array.isArray(person.roles) ? person.roles.filter(Boolean) : [String(person.roles)];
+    }
+
+    function getMonogram(name) {
+      const parts = String(name || "?").trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) return "?";
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+
+    function renderPersonAvatarHtml(person, extraClass = "") {
+      const name = (person && person.name) || "Unknown";
+      const mono = esc(getMonogram(name));
+      const cls = `person-avatar${extraClass ? ` ${extraClass}` : ""}`;
+      if (person && person.image) {
+        return `<div class="${cls}"><img src="${esc(person.image)}" alt="${esc(name)}" loading="lazy" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='grid';" /><span class="person-monogram" style="display:none" aria-hidden="true">${mono}</span></div>`;
+      }
+      return `<div class="${cls}"><span class="person-monogram" aria-hidden="true">${mono}</span></div>`;
+    }
+
+    function getFollowingSet() {
+      try {
+        const raw = localStorage.getItem(FOLLOW_STORAGE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch {
+        return new Set();
+      }
+    }
+
+    function saveFollowingSet(set) {
+      try {
+        localStorage.setItem(FOLLOW_STORAGE_KEY, JSON.stringify(Array.from(set)));
+      } catch {}
+    }
+
+    function hasCredits(item) {
+      if (!item || !item.credits) return false;
+      return CREDIT_SECTIONS.some((sec) => Array.isArray(item.credits[sec.key]) && item.credits[sec.key].length > 0);
+    }
+
+    function getPersonCredits(personId) {
+      if (!personId) return [];
+      const out = [];
+      Object.entries(getAllShowsMap()).forEach(([showId, item]) => {
+        if (!item || !item.credits) return;
+        CREDIT_SECTIONS.forEach((sec) => {
+          const list = Array.isArray(item.credits[sec.key]) ? item.credits[sec.key] : [];
+          list.forEach((entry) => {
+            if (entry && entry.personId === personId) {
+              out.push({
+                showId: item.id || showId,
+                showTitle: item.title || showId,
+                section: sec.key,
+                sectionLabel: sec.label,
+                role: entry.role || "",
+                character: entry.character || "",
+                dossierId: entry.dossierId || "",
+              });
+            }
+          });
+        });
+      });
+      return out;
+    }
+
+    function closePersonModal() {
+      const modal = $("ch-person-modal");
+      if (modal) modal.classList.add("hidden");
+    }
+
+    function closeCreditsModal() {
+      const modal = $("ch-credits-modal");
+      if (modal) modal.classList.add("hidden");
+    }
+
+    function toggleFollowPerson(personId) {
+      if (!personId) return false;
+      const set = getFollowingSet();
+      const willFollow = !set.has(personId);
+      if (willFollow) set.add(personId);
+      else set.delete(personId);
+      saveFollowingSet(set);
+      renderDirectory();
+      if ($("ch-credits-modal") && !$("ch-credits-modal").classList.contains("hidden")) {
+        renderCreditsModalContent();
+      }
+      playTone(willFollow ? 680 : 480, 0.05, "triangle", 0.03);
+      return willFollow;
+    }
+
+    function openPersonModal(personId) {
+      const person = peopleMap[personId];
+      const modal = $("ch-person-modal");
+      const body = $("ch-person-body");
+      if (!person || !modal || !body) return;
+
+      const isFollowing = getFollowingSet().has(personId);
+      const roles = getPersonRoles(person);
+      const credits = getPersonCredits(personId);
+
+      const rolesHtml = roles.length
+        ? `<div class="person-roles">${roles.map((r) => `<span class="meta-badge person-role-badge">${esc(r)}</span>`).join("")}</div>`
+        : "";
+
+      const creditsHtml = credits.length
+        ? `<div class="person-credits-list">${credits
+            .map((c) => {
+              const roleText = c.character ? `as ${c.character}` : c.role || c.sectionLabel;
+              return `
+                <div class="person-credit-row">
+                  <div class="person-credit-info">
+                    <span class="person-credit-show">${esc(c.showTitle)}</span>
+                    <span class="person-credit-role">${esc(roleText)}</span>
+                  </div>
+                  <div class="person-credit-actions">
+                    <button type="button" class="util-btn person-jump-show" data-show-id="${esc(c.showId)}">OPEN SHOW &rarr;</button>
+                    ${c.dossierId ? `<button type="button" class="connection-chip person-jump-dossier" data-show-id="${esc(c.showId)}" data-dossier-id="${esc(c.dossierId)}">DOSSIER &rarr;</button>` : ""}
+                  </div>
+                </div>
+              `;
+            })
+            .join("")}</div>`
+        : `<p class="mono-label person-empty-credits">NO CREDITS LINKED IN THIS ARCHIVE</p>`;
+
+      body.innerHTML = `
+        <div class="person-profile-head">
+          ${renderPersonAvatarHtml(person, "person-avatar-lg")}
+          <div class="person-profile-meta">
+            <span class="card-type-pill">PERSONNEL // PROFILE</span>
+            <h2 class="modal-title person-name">${esc(person.name)}</h2>
+            ${rolesHtml}
+            <div class="person-follow-wrap">
+              <button type="button" class="util-btn person-follow-btn${isFollowing ? " is-following" : ""}" id="ch-person-follow-btn" aria-pressed="${isFollowing}">${isFollowing ? "&#9733; FOLLOWING" : "&#9734; FOLLOW"}</button>
+            </div>
+          </div>
+        </div>
+        ${person.bio ? `<p class="person-bio">${esc(person.bio)}</p>` : ""}
+        <div class="person-credits-section">
+          <span class="intel-label">CREDITED ARCHIVES (${credits.length})</span>
+          ${creditsHtml}
+        </div>
+      `;
+
+      const followBtn = body.querySelector("#ch-person-follow-btn");
+      if (followBtn) {
+        followBtn.addEventListener("click", () => {
+          const next = toggleFollowPerson(personId);
+          followBtn.classList.toggle("is-following", next);
+          followBtn.setAttribute("aria-pressed", String(next));
+          followBtn.innerHTML = next ? "&#9733; FOLLOWING" : "&#9734; FOLLOW";
+        });
+      }
+
+      body.querySelectorAll(".person-jump-show").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const showId = btn.dataset.showId;
+          closePersonModal();
+          closeCreditsModal();
+          if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
+          loadItem(showId, false, hubHomeActive);
+          playTone(660, 0.05, "triangle", 0.04);
+        });
+      });
+
+      body.querySelectorAll(".person-jump-dossier").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const showId = btn.dataset.showId;
+          const dossierId = btn.dataset.dossierId;
+          closePersonModal();
+          closeCreditsModal();
+          if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
+          openShowAndDossier(showId, dossierId);
+        });
+      });
+
+      modal.classList.remove("hidden");
+      playTone(620, 0.05, "triangle", 0.035);
+    }
+
+    function renderCreditsModalContent() {
+      const titleEl = $("ch-credits-title");
+      const bodyEl = $("ch-credits-body");
+      if (!activeItem || !bodyEl) return;
+      if (titleEl) titleEl.textContent = `${activeItem.title} — CAST & CREW`;
+      const credits = activeItem.credits || {};
+      const followingSet = getFollowingSet();
+      const entries = getEntries(activeItem);
+
+      const sectionsHtml = CREDIT_SECTIONS.map((sec) => {
+        const list = Array.isArray(credits[sec.key]) ? credits[sec.key] : [];
+        if (!list.length) return "";
+        const itemsHtml = list
+          .map((entry) => {
+            const person = peopleMap[entry.personId] || { id: entry.personId, name: entry.personId };
+            const isFollowed = followingSet.has(person.id);
+            const subText = entry.character ? `as ${entry.character}` : entry.role || "";
+            const hasDossier = Boolean(entry.dossierId && entries.some((x) => x.id === entry.dossierId));
+            return `
+              <div class="credit-card" role="button" tabindex="0" data-person-id="${esc(person.id)}">
+                ${renderPersonAvatarHtml(person, "credit-avatar")}
+                <div class="credit-card-info">
+                  <div class="credit-card-top">
+                    <span class="credit-card-name">${esc(person.name)}</span>
+                    <span class="credit-follow-badge${isFollowed ? " is-following" : ""}" title="${isFollowed ? "Following" : "Not following"}">${isFollowed ? "&#9733;" : "&#9734;"}</span>
+                  </div>
+                  ${subText ? `<span class="credit-card-role">${esc(subText)}</span>` : ""}
+                  ${hasDossier ? `<div class="credit-card-actions"><button type="button" class="connection-chip credit-dossier-btn" data-dossier-id="${esc(entry.dossierId)}">DOSSIER &rarr;</button></div>` : ""}
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+        return `
+          <section class="credits-section">
+            <div class="credits-section-head">
+              <h3 class="credits-section-title">${sec.label}</h3>
+              <span class="mono-label picker-lane-count">${list.length}</span>
+            </div>
+            <div class="credits-grid">${itemsHtml}</div>
+          </section>
+        `;
+      })
+        .filter(Boolean)
+        .join("");
+
+      bodyEl.innerHTML = sectionsHtml || `<p class="mono-label picker-empty">NO CREDITS AVAILABLE</p>`;
+
+      bodyEl.querySelectorAll(".credit-card").forEach((card) => {
+        const pid = card.dataset.personId;
+        const activate = () => openPersonModal(pid);
+        card.addEventListener("click", activate);
+        card.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            activate();
+          }
+        });
+      });
+
+      bodyEl.querySelectorAll(".credit-dossier-btn").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const dossierId = btn.dataset.dossierId;
+          closeCreditsModal();
+          openShowAndDossier(activeItem.id, dossierId);
+        });
+      });
+    }
+
+    function openCreditsModal() {
+      if (!activeItem || !hasCredits(activeItem)) return;
+      renderCreditsModalContent();
+      const modal = $("ch-credits-modal");
+      if (modal) {
+        modal.classList.remove("hidden");
+        playTone(620, 0.05, "triangle", 0.035);
+      }
+    }
+
+    if ($("ch-btn-credits")) $("ch-btn-credits").addEventListener("click", openCreditsModal);
+    if ($("ch-credits-close")) $("ch-credits-close").addEventListener("click", closeCreditsModal);
+    if ($("ch-credits-modal")) {
+      $("ch-credits-modal").addEventListener("click", (e) => {
+        if (e.target === $("ch-credits-modal")) closeCreditsModal();
+      });
+    }
+    if ($("ch-person-close")) $("ch-person-close").addEventListener("click", closePersonModal);
+    if ($("ch-person-modal")) {
+      $("ch-person-modal").addEventListener("click", (e) => {
+        if (e.target === $("ch-person-modal")) closePersonModal();
       });
     }
 
@@ -1009,6 +1361,7 @@
       renderSpotlightInto(spot, matches);
 
       let dossierMatches = [];
+      let peopleMatches = [];
       if (q) {
         Object.entries(cfg.items || {}).forEach(([showId, item]) => {
           const catEntry = (cfg.catalog || []).find((c) => c.id === showId);
@@ -1025,11 +1378,62 @@
             }
           });
         });
+
+        peopleList.forEach((p) => {
+          const credits = getPersonCredits(p.id);
+          const roles = getPersonRoles(p);
+          const hay = [
+            p.name,
+            ...roles,
+            p.bio,
+            ...credits.map((c) => `${c.showTitle} ${c.character} ${c.role}`),
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          if (hay.includes(q)) {
+            peopleMatches.push({ person: p, credits });
+          }
+        });
       }
 
-      if (!matches.length && !dossierMatches.length) {
-        body.innerHTML = `<p class="mono-label picker-empty">No matching shows, films, or dossiers found.</p>`;
+      if (!matches.length && !dossierMatches.length && !peopleMatches.length) {
+        body.innerHTML = `<p class="mono-label picker-empty">No matching shows, films, people, or dossiers found.</p>`;
         return;
+      }
+
+      if (isHubHomeBody && !q) {
+        const followingIds = Array.from(getFollowingSet());
+        const followedPeople = followingIds.map((id) => peopleMap[id]).filter(Boolean);
+        if (followedPeople.length) {
+          const followSec = document.createElement("section");
+          followSec.className = "picker-lane following-strip";
+          followSec.innerHTML = `
+            <div class="picker-lane-head">
+              <h3 class="picker-lane-title">FOLLOWING</h3>
+              <span class="mono-label picker-lane-count">${followedPeople.length}</span>
+            </div>
+            <div class="following-grid"></div>
+          `;
+          const fGrid = followSec.querySelector(".following-grid");
+          followedPeople.forEach((p) => {
+            const roles = getPersonRoles(p);
+            const card = document.createElement("button");
+            card.type = "button";
+            card.className = "person-card following-card";
+            card.innerHTML = `
+              ${renderPersonAvatarHtml(p, "person-card-avatar")}
+              <div class="person-card-info">
+                <span class="person-card-name">${esc(p.name)}</span>
+                ${roles.length ? `<span class="person-card-roles">${esc(roles.slice(0, 2).join(" · "))}</span>` : ""}
+              </div>
+              <span class="person-card-star" aria-hidden="true">&#9733;</span>
+            `;
+            card.addEventListener("click", () => openPersonModal(p.id));
+            fGrid.appendChild(card);
+          });
+          body.appendChild(followSec);
+        }
       }
 
       const useSwimlanes = !q && pickerStatus === "all" && pickerSort === "default";
@@ -1106,6 +1510,43 @@
         body.appendChild(grid);
       }
 
+      if (q && peopleMatches.length) {
+        const followingSet = getFollowingSet();
+        const pSec = document.createElement("section");
+        pSec.className = "picker-lane people-search-lane";
+        pSec.innerHTML = `
+          <div class="picker-lane-head">
+            <h3 class="picker-lane-title">PEOPLE &amp; CREATORS</h3>
+            <span class="mono-label picker-lane-count">${peopleMatches.length}</span>
+          </div>
+          <div class="people-grid"></div>
+        `;
+        const pGrid = pSec.querySelector(".people-grid");
+        peopleMatches.slice(0, 24).forEach(({ person, credits }) => {
+          const roles = getPersonRoles(person);
+          const isFollowed = followingSet.has(person.id);
+          const creditSummary = credits
+            .slice(0, 2)
+            .map((c) => (c.character ? `${c.showTitle} (${c.character})` : c.showTitle))
+            .join(" · ");
+          const card = document.createElement("button");
+          card.type = "button";
+          card.className = "person-card";
+          card.innerHTML = `
+            ${renderPersonAvatarHtml(person, "person-card-avatar")}
+            <div class="person-card-info">
+              <span class="person-card-name">${esc(person.name)}</span>
+              ${roles.length ? `<span class="person-card-roles">${esc(roles.slice(0, 3).join(" · "))}</span>` : ""}
+              ${creditSummary ? `<span class="person-card-credits">${esc(creditSummary)}</span>` : ""}
+            </div>
+            <span class="person-card-star${isFollowed ? " is-following" : ""}" aria-hidden="true">${isFollowed ? "&#9733;" : "&#9734;"}</span>
+          `;
+          card.addEventListener("click", () => openPersonModal(person.id));
+          pGrid.appendChild(card);
+        });
+        body.appendChild(pSec);
+      }
+
       if (q && dossierMatches.length) {
         const dSec = document.createElement("section");
         dSec.className = "picker-lane";
@@ -1171,6 +1612,7 @@
       if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
       if ($("ch-hub-back-btn")) $("ch-hub-back-btn").classList.add("hidden");
       if ($("ch-open-trailer")) $("ch-open-trailer").classList.add("hidden");
+      if ($("ch-btn-credits")) $("ch-btn-credits").classList.add("hidden");
       if ($("ch-share-show")) $("ch-share-show").classList.add("hidden");
       if ($("ch-open-about")) $("ch-open-about").classList.remove("hidden");
       document.title = cfg.hubTitle || `${cfg.hubLogo || "CLOCK-HUB"} // ${cfg.hubTag || "DIRECTORY"}`;
@@ -1900,6 +2342,106 @@
       });
     }
 
+    function renderInstallments() {
+      const container = $("ch-episodes");
+      if (!container || !activeItem) return;
+      const branches = Array.isArray(activeItem.installments) ? activeItem.installments : [];
+      if (!branches.length) {
+        container.innerHTML = `<p class="mono-label picker-empty">NO FILM TIMELINE GUIDE AVAILABLE</p>`;
+        return;
+      }
+      const getBranchId = (b, i) => String(b.branchId || b.branch || b.id || b.label || b.title || i);
+      if (activeInstallmentBranch === null || !branches.some((b, i) => getBranchId(b, i) === activeInstallmentBranch)) {
+        activeInstallmentBranch = getBranchId(branches[0], 0);
+      }
+      const currentBranch = branches.find((b, i) => getBranchId(b, i) === activeInstallmentBranch) || branches[0];
+      const films = Array.isArray(currentBranch.films) ? currentBranch.films : [];
+
+      $("ch-counter").textContent = `${pad2(films.length)} FILMS`;
+
+      const tabsHtml = branches.map((b, i) => {
+        const bid = getBranchId(b, i);
+        const isActive = bid === activeInstallmentBranch;
+        return `<button type="button" class="util-btn ep-season-tab inst-branch-tab${isActive ? " active" : ""}" data-branch="${esc(bid)}">${esc(b.label || b.title || bid)}</button>`;
+      }).join("");
+
+      const summaryHtml = currentBranch.summary
+        ? `<div class="inst-branch-summary"><span class="mono-label inst-summary-label">CONTINUITY OVERVIEW</span><p class="inst-summary-text">${esc(currentBranch.summary)}</p></div>`
+        : "";
+
+      container.innerHTML = `
+        <div class="ep-toolbar inst-toolbar">
+          <div class="view-toggle ep-season-tabs inst-branch-tabs" role="tablist" aria-label="Continuity Timelines">${tabsHtml}</div>
+          <span class="mono-label inst-count-label">${films.length} INSTALLMENT${films.length === 1 ? "" : "S"}</span>
+        </div>
+        ${summaryHtml}
+        <div class="ep-list inst-film-list" id="ch-inst-list"></div>
+      `;
+
+      container.querySelectorAll(".inst-branch-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeInstallmentBranch = btn.dataset.branch;
+          renderInstallments();
+          playTone(540, 0.04);
+        });
+      });
+
+      const listEl = container.querySelector("#ch-inst-list");
+      const allEntries = getEntries(activeItem);
+
+      films.forEach((film, i) => {
+        const numLabel = film.number != null
+          ? (typeof film.number === "number" ? `#${pad2(film.number)}` : String(film.number))
+          : `#${pad2(i + 1)}`;
+        const dossierIds = Array.isArray(film.dossiers) ? film.dossiers : [];
+        const validChips = dossierIds
+          .map((did) => allEntries.find((x) => x.id === did))
+          .filter((target) => target && !isLocked(resolveEntry(target)));
+
+        const chipsHtml = validChips.length
+          ? `<div class="ep-dossiers">${validChips
+              .map((target) => `<button type="button" class="connection-chip ep-dossier-chip episode-dossier-chip" data-dossier="${esc(target.id)}">${esc(target.title)} &rarr;</button>`)
+              .join("")}</div>`
+          : "";
+
+        const coverSrc = film.image || film.coverImage || (validChips[0] && validChips[0].image) || "";
+        const card = document.createElement("article");
+        card.className = `ep-card inst-film-card${coverSrc ? " has-cover" : ""}`;
+        card.innerHTML = `
+          ${coverSrc ? `<div class="inst-film-cover-wrap"><img class="inst-film-cover" src="${esc(coverSrc)}" alt="${esc(film.title || "Film poster")}" loading="lazy" /></div>` : ""}
+          <div class="inst-film-body">
+            <div class="ep-card-head">
+              <div class="ep-card-meta">
+                <span class="card-type-pill">${esc(numLabel)}</span>
+                ${film.year ? `<span class="meta-badge">${esc(film.year)}</span>` : ""}
+                ${film.runtime ? `<span class="meta-badge">${esc(film.runtime)}</span>` : ""}
+              </div>
+            </div>
+            <h3 class="ep-card-title">${esc(film.title || `Film ${i + 1}`)}</h3>
+            ${film.summary ? `<p class="ep-card-summary">${esc(film.summary)}</p>` : ""}
+            ${chipsHtml}
+          </div>
+        `;
+
+        card.addEventListener("click", (e) => {
+          if (e.target.closest(".ep-dossier-chip")) return;
+          openFilmModal(films, i, currentBranch.label || currentBranch.title || "FILM TIMELINE");
+        });
+
+        card.querySelectorAll(".ep-dossier-chip").forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const did = chip.dataset.dossier;
+            const target = allEntries.find((x) => x.id === did);
+            if (target && !isLocked(resolveEntry(target))) {
+              openModal(target);
+            }
+          });
+        });
+
+        listEl.appendChild(card);
+      });
+    }
+
     function renderCurrentView() {
       const epEl = $("ch-episodes");
       if (viewMode === "episodes") {
@@ -1910,9 +2452,13 @@
         $("ch-board").classList.add("hidden");
         if (epEl) epEl.classList.remove("hidden");
         const hasSeasons = activeItem && Array.isArray(activeItem.seasons) && activeItem.seasons.length > 0;
+        const hasInstallments = !hasSeasons && activeItem && Array.isArray(activeItem.installments) && activeItem.installments.length > 0;
         if (hasSeasons) {
           if (epEl) epEl.setAttribute("aria-label", "Seasons and Episodes Guide");
           renderEpisodes();
+        } else if (hasInstallments) {
+          if (epEl) epEl.setAttribute("aria-label", activeItem.installmentsLabel || "Films and Timelines Guide");
+          renderInstallments();
         } else {
           renderWatchOrder();
         }
@@ -2160,6 +2706,7 @@
       const surfaceEl = $("ch-board-surface");
       const svgEl = $("ch-board-strings");
       const nodesEl = $("ch-board-nodes");
+      const branchBarEl = $("ch-board-branch-bar");
       if (!canvasEl || !surfaceEl || !svgEl || !nodesEl) return;
       nodesEl.innerHTML = "";
       svgEl.innerHTML = "";
@@ -2167,6 +2714,29 @@
 
       const entries = filteredEntries.map(resolveEntry);
       $("ch-counter").textContent = `${pad2(entries.length)} NODES`;
+
+      const branches = activeItem && Array.isArray(activeItem.branches) ? activeItem.branches : [];
+      if (activeBoardBranch && !branches.some((b) => b.id === activeBoardBranch)) {
+        activeBoardBranch = null;
+      }
+      if (branchBarEl) {
+        if (!branches.length) {
+          branchBarEl.classList.add("hidden");
+          branchBarEl.innerHTML = "";
+        } else {
+          branchBarEl.classList.remove("hidden");
+          branchBarEl.innerHTML = `
+            <span class="mono-label board-branch-label">TIMELINE:</span>
+            <button type="button" class="util-btn board-branch-pill${!activeBoardBranch ? " active" : ""}" data-branch="all">ALL TIMELINES</button>
+            ${branches
+              .map(
+                (b) =>
+                  `<button type="button" class="util-btn board-branch-pill${activeBoardBranch === b.id ? " active" : ""}" data-branch="${esc(b.id)}"${b.accent ? ` data-accent="${esc(b.accent)}"` : ""}>${esc(b.label || b.id)}</button>`
+              )
+              .join("")}
+          `;
+        }
+      }
 
       const width = Math.max(760, canvasEl.clientWidth || 960);
       const maxCols = boardFullscreen ? 6 : 4;
@@ -2304,12 +2874,52 @@
         });
       }
 
+      function applyBranchHighlight() {
+        if (!activeBoardBranch) {
+          Object.values(nodeEls).forEach((el) => el.classList.remove("is-branch-match", "is-dimmed"));
+          edgeList.forEach(({ line }) => line.classList.remove("is-branch-edge", "is-dimmed"));
+          return;
+        }
+        const matchedIds = new Set();
+        entries.forEach((d) => {
+          if (entryHasBranch(d, activeBoardBranch)) matchedIds.add(d.id);
+        });
+        Object.entries(nodeEls).forEach(([nid, el]) => {
+          const match = matchedIds.has(nid);
+          el.classList.toggle("is-branch-match", match);
+          el.classList.toggle("is-dimmed", !match);
+        });
+        edgeList.forEach(({ a, b, line }) => {
+          const bothMatch = matchedIds.has(a) && matchedIds.has(b);
+          line.classList.toggle("is-branch-edge", bothMatch);
+          line.classList.toggle("is-dimmed", !bothMatch);
+        });
+      }
+
+      if (branchBarEl && branches.length) {
+        branchBarEl.querySelectorAll(".board-branch-pill").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const bid = btn.dataset.branch;
+            activeBoardBranch = bid === "all" ? null : bid;
+            branchBarEl.querySelectorAll(".board-branch-pill").forEach((b) => {
+              const bId = b.dataset.branch;
+              b.classList.toggle("active", activeBoardBranch ? bId === activeBoardBranch : bId === "all");
+            });
+            applyBranchHighlight();
+            playTone(540, 0.04);
+          });
+        });
+      }
+
       function highlightNode(id, active) {
         if (!active) {
           Object.values(nodeEls).forEach((el) => el.classList.remove("is-dimmed", "is-linked"));
           edgeList.forEach(({ line }) => line.classList.remove("is-active", "is-dimmed"));
+          applyBranchHighlight();
           return;
         }
+        Object.values(nodeEls).forEach((el) => el.classList.remove("is-dimmed", "is-linked"));
+        edgeList.forEach(({ line }) => line.classList.remove("is-active", "is-dimmed"));
         const linked = new Set([id]);
         edgeList.forEach(({ a, b, line }) => {
           if (a === id || b === id) {
@@ -2326,6 +2936,7 @@
       }
 
       drawStrings();
+      applyBranchHighlight();
       resetBoardView(false);
     }
 
@@ -2364,6 +2975,7 @@
     function openModal(raw, preserveLens = false) {
       const keepLens = preserveLens && $("ch-modal") && $("ch-modal").classList.contains("is-lens-open");
       const d = resolveEntry(raw);
+      filmModalState = null;
       modalEntry = raw;
       if (!keepLens) resetLensState();
       recordRecentDossier(activeItem, d);
@@ -2518,9 +3130,107 @@
       playTone(720, 0.06, "triangle", 0.04);
     }
 
+    function openFilmModal(films, index, branchTitle) {
+      if (!Array.isArray(films) || !films.length) return;
+      const safeIdx = ((index % films.length) + films.length) % films.length;
+      const film = films[safeIdx];
+      filmModalState = { films, index: safeIdx, branchTitle: branchTitle || "FILM TIMELINE" };
+      modalEntry = null;
+      resetLensState();
+
+      const mp = $("ch-m-pin");
+      if (mp) { mp.setAttribute("aria-pressed", "false"); mp.textContent = "★ PIN"; }
+      const mv = $("ch-m-variants");
+      if (mv) { mv.classList.add("hidden"); mv.innerHTML = ""; }
+
+      const emblemEl = $("ch-m-emblem");
+      if (emblemEl) emblemEl.innerHTML = getIcon(activeItem && activeItem.icons ? Object.keys(activeItem.icons)[0] : "");
+
+      const modalCardEl = $("ch-modal").querySelector(".modal-card");
+      const mImg = $("ch-m-img");
+      const allEntries = getEntries(activeItem);
+      const dossierIds = Array.isArray(film.dossiers) ? film.dossiers : [];
+      const validDossiers = dossierIds
+        .map((did) => allEntries.find((x) => x.id === did))
+        .filter((target) => target && !isLocked(resolveEntry(target)));
+
+      const coverSrc = film.image || film.coverImage || (validDossiers[0] && validDossiers[0].image) || "";
+      function syncModalOrientation() {
+        if (!modalCardEl) return;
+        const isPortrait = mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92;
+        modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
+      }
+      if (coverSrc) {
+        mImg.onload = syncModalOrientation;
+        mImg.src = coverSrc;
+        mImg.alt = film.title || "Film poster";
+        mImg.style.objectPosition = "center center";
+        mImg.style.display = "block";
+        mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); };
+        if (mImg.complete && mImg.naturalWidth) syncModalOrientation();
+      } else {
+        mImg.style.display = "none";
+        if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal");
+      }
+
+      const numLabel = film.number != null
+        ? (typeof film.number === "number" ? `#${pad2(film.number)}` : String(film.number))
+        : `#${pad2(safeIdx + 1)}`;
+
+      $("ch-m-cat").textContent = filmModalState.branchTitle;
+      $("ch-m-date").textContent = film.year ? String(film.year) : "";
+      $("ch-m-title").textContent = film.title || `Film ${safeIdx + 1}`;
+      $("ch-m-sub").textContent = [numLabel, film.runtime].filter(Boolean).join(" • ");
+      $("ch-m-sector").textContent = `${safeIdx + 1} OF ${films.length}`;
+      $("ch-m-status").textContent = filmModalState.branchTitle;
+      $("ch-m-brief").textContent = film.summary || "";
+      $("ch-m-ilabel").textContent = "RELEASE & RUNTIME";
+      $("ch-m-ival").textContent = [film.year, film.runtime].filter(Boolean).join(" • ") || "FEATURE FILM";
+
+      const chips = $("ch-m-chips");
+      if (chips) {
+        chips.innerHTML = "";
+        [filmModalState.branchTitle, film.year ? String(film.year) : null, film.runtime].filter(Boolean).forEach((lbl) => {
+          const s = document.createElement("span");
+          s.className = "chapter-chip";
+          s.textContent = lbl;
+          chips.appendChild(s);
+        });
+      }
+
+      const conns = $("ch-m-conns");
+      if (conns) {
+        conns.innerHTML = "";
+        validDossiers.forEach((target) => {
+          const btn = document.createElement("button");
+          btn.className = "connection-chip";
+          btn.textContent = `${target.title} →`;
+          btn.addEventListener("click", () => {
+            openModal(target);
+          });
+          conns.appendChild(btn);
+        });
+      }
+
+      const lensToggleBtn = $("ch-m-lens-toggle");
+      if (lensToggleBtn) lensToggleBtn.classList.add("hidden");
+
+      const modalEl = $("ch-modal");
+      if (drawerCloseTimer) {
+        clearTimeout(drawerCloseTimer);
+        drawerCloseTimer = null;
+      }
+      modalEl.classList.remove("is-closing", "is-side-drawer");
+      modalEl.classList.remove("hidden");
+      const boardEl = $("ch-board");
+      if (boardEl) boardEl.classList.remove("has-drawer");
+      playTone(720, 0.06, "triangle", 0.04);
+    }
+
     function closeModal(immediate = false) {
       const modalEl = $("ch-modal");
       const boardEl = $("ch-board");
+      filmModalState = null;
       resetLensState();
       if (drawerCloseTimer) {
         clearTimeout(drawerCloseTimer);
@@ -2552,6 +3262,12 @@
     }
 
     function stepModal(delta) {
+      if (filmModalState && Array.isArray(filmModalState.films) && filmModalState.films.length) {
+        const len = filmModalState.films.length;
+        const nextIdx = ((filmModalState.index + delta) % len + len) % len;
+        openFilmModal(filmModalState.films, nextIdx, filmModalState.branchTitle);
+        return;
+      }
       if (!filteredEntries.length) return;
       let next = activeIndex + delta;
       for (let i = 0; i < filteredEntries.length; i++) {
@@ -2785,6 +3501,28 @@
         });
       }
 
+      peopleList.forEach((p) => {
+        const credits = getPersonCredits(p.id);
+        const roles = getPersonRoles(p);
+        const hay = [
+          p.name,
+          ...roles,
+          p.bio,
+          ...credits.map((c) => `${c.showTitle} ${c.character} ${c.role}`),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!q || hay.includes(q)) {
+          out.push({
+            kind: "PERSON",
+            title: p.name,
+            sub: roles.join(" · ") || (credits[0] ? credits[0].showTitle : "Cast & Crew"),
+            run: () => openPersonModal(p.id),
+          });
+        }
+      });
+
       Object.entries(cfg.items || {}).forEach(([showId, item]) => {
         getEntries(item).forEach((raw) => {
           const d = resolveEntry(raw);
@@ -3008,6 +3746,16 @@
           closeTheater();
           return;
         }
+        const personEl = $("ch-person-modal");
+        if (personEl && !personEl.classList.contains("hidden")) {
+          closePersonModal();
+          return;
+        }
+        const creditsEl = $("ch-credits-modal");
+        if (creditsEl && !creditsEl.classList.contains("hidden")) {
+          closeCreditsModal();
+          return;
+        }
         const compareEl = $("ch-compare-modal");
         if (compareEl && !compareEl.classList.contains("hidden")) {
           compareEl.classList.add("hidden");
@@ -3041,7 +3789,9 @@
       const cmdOpen = $("ch-cmd-modal") && !$("ch-cmd-modal").classList.contains("hidden");
       const compareOpen = $("ch-compare-modal") && !$("ch-compare-modal").classList.contains("hidden");
       const quizOpen = $("ch-quiz-modal") && !$("ch-quiz-modal").classList.contains("hidden");
-      if (pickerOpen || shortcutsOpen || cmdOpen || compareOpen || quizOpen || !filteredEntries.length) return;
+      const personOpen = $("ch-person-modal") && !$("ch-person-modal").classList.contains("hidden");
+      const creditsOpen = $("ch-credits-modal") && !$("ch-credits-modal").classList.contains("hidden");
+      if (pickerOpen || shortcutsOpen || cmdOpen || compareOpen || quizOpen || personOpen || creditsOpen || !filteredEntries.length) return;
 
       const lowerKey = e.key.toLowerCase();
       if (viewMode === "board") {
@@ -3201,6 +3951,10 @@
         const hasTrailer = Boolean(item.trailerUrl || item.trailerId || (catEntry && (catEntry.trailerUrl || catEntry.trailerId)));
         trailerBtn.classList.toggle("hidden", !hasTrailer);
       }
+      const creditsBtn = $("ch-btn-credits");
+      if (creditsBtn) {
+        creditsBtn.classList.toggle("hidden", !hasCredits(item));
+      }
       document.title = cfg.titleTemplate ? cfg.titleTemplate.replace("{title}", item.title) : item.title;
       $("ch-badge").textContent = item.badge || "";
       $("ch-archive-label").textContent = item.archiveLabel || "";
@@ -3228,17 +3982,21 @@
       loadTargetTime(); updateCountdown();
 
       activeSeasonNum = null;
+      activeInstallmentBranch = null;
+      activeBoardBranch = null;
       woPriorityFilter = "all";
       woMediumFilter = "all";
       const hasSeasons = Array.isArray(item.seasons) && item.seasons.length > 0;
-      const hasWatchOrder = !hasSeasons && Array.isArray(item.watchOrder) && item.watchOrder.length > 0;
+      const hasInstallments = !hasSeasons && Array.isArray(item.installments) && item.installments.length > 0;
+      const hasWatchOrder = !hasSeasons && !hasInstallments && Array.isArray(item.watchOrder) && item.watchOrder.length > 0;
       const epTab = $("ch-view-episodes");
       if (epTab) {
-        epTab.classList.toggle("hidden", !hasSeasons && !hasWatchOrder);
+        epTab.classList.toggle("hidden", !hasSeasons && !hasInstallments && !hasWatchOrder);
         if (hasSeasons) epTab.textContent = "EPISODES";
+        else if (hasInstallments) epTab.textContent = item.installmentsLabel || "FILMS & TIMELINES";
         else if (hasWatchOrder) epTab.textContent = item.watchOrderLabel || "WATCH ORDER";
       }
-      if (!hasSeasons && !hasWatchOrder && viewMode === "episodes") setViewMode("carousel");
+      if (!hasSeasons && !hasInstallments && !hasWatchOrder && viewMode === "episodes") setViewMode("carousel");
       if (hasSeasons && getSyncSpoiler()) syncSpoilerFromWatched();
 
       currentCategory = "all"; currentSector = "all"; searchQuery = ""; pinnedOnly = false;
