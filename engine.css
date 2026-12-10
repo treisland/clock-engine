@@ -166,6 +166,33 @@ html, body {
 .title-left { background: linear-gradient(180deg, #fff 10%, #cbd5e1 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .title-right { background: linear-gradient(180deg, #e0f2fe 0%, var(--accent-primary) 70%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 20px var(--accent-primary-glow)); }
 .subtitle { margin: 2px 0 0; color: var(--text-secondary); font-size: 0.95rem; }
+.show-synopsis {
+  width: 100%;
+  max-width: 820px;
+  margin: 6px auto 2px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: rgba(12, 16, 26, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-left: 3px solid var(--accent-primary);
+  backdrop-filter: blur(8px);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.show-synopsis-label {
+  color: var(--accent-primary);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  opacity: 0.92;
+}
+.show-synopsis-text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
 
 /* Countdown */
 .countdown-section { display: flex; justify-content: center; }
@@ -671,6 +698,7 @@ kbd { font-family: var(--font-mono); font-size: 0.72rem; padding: 2px 6px; borde
 /* Compact HUD Mode (Above-the-Fold Focus) */
 body.is-compact-hud .eyebrow,
 body.is-compact-hud .subtitle,
+body.is-compact-hud .show-synopsis,
 body.is-compact-hud .incursion-meter,
 body.is-compact-hud .tz-readout,
 body.is-compact-hud .secondary-clocks {
