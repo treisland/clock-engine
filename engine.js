@@ -213,6 +213,7 @@
                 <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" title="Toggle Full-Screen Conspiracy Board (Desktop)">&#x26F6; FULL SCREEN</button>
               </div>
             </div>
+            <div class="board-branch-bar hidden" id="ch-board-branch-bar" role="group" aria-label="Continuity branches"></div>
             <div class="board-canvas" id="ch-board-canvas">
               <div class="board-surface" id="ch-board-surface">
                 <svg class="board-strings" id="ch-board-strings" aria-hidden="true"></svg>
@@ -494,6 +495,7 @@
     let boardPanY = 0;
     let boardPosMap = {};
     let focusedBoardNodeId = null;
+    let activeBoardBranch = null;
     const selectedVariants = {};
     const prevValues = { days: "", hours: "", minutes: "", seconds: "" };
 
@@ -569,6 +571,14 @@
     }
     function getEntries(item) { return (item && (item.dossiers || item.briefings)) || []; }
     function getSector(entry) { return entry.era || entry.universe || entry.sector || ""; }
+    function entryHasBranch(d, branchId) {
+      if (!d || !branchId) return false;
+      if (Array.isArray(d.branches)) return d.branches.includes(branchId);
+      if (typeof d.branches === "string") return d.branches === branchId;
+      if (Array.isArray(d.branch)) return d.branch.includes(branchId);
+      if (typeof d.branch === "string") return d.branch === branchId;
+      return false;
+    }
     function getIcon(key) {
       const icons = (activeItem && activeItem.icons) || {};
       return icons[key] || icons[Object.keys(icons)[0]] || "";
@@ -676,6 +686,7 @@
 
     // Episodes Watch Tracking & Spoiler Sync
     let activeSeasonNum = null;
+    let activeInstallmentBranch = null;
     let woPriorityFilter = "all";
     let woMediumFilter = "all";
     function getWatchedOrderSet(showId) {
@@ -2330,6 +2341,97 @@
       });
     }
 
+    function renderInstallments() {
+      const container = $("ch-episodes");
+      if (!container || !activeItem) return;
+      const branches = Array.isArray(activeItem.installments) ? activeItem.installments : [];
+      if (!branches.length) {
+        container.innerHTML = `<p class="mono-label picker-empty">NO FILM TIMELINE GUIDE AVAILABLE</p>`;
+        return;
+      }
+      const getBranchId = (b, i) => String(b.branchId || b.branch || b.id || b.label || b.title || i);
+      if (activeInstallmentBranch === null || !branches.some((b, i) => getBranchId(b, i) === activeInstallmentBranch)) {
+        activeInstallmentBranch = getBranchId(branches[0], 0);
+      }
+      const currentBranch = branches.find((b, i) => getBranchId(b, i) === activeInstallmentBranch) || branches[0];
+      const films = Array.isArray(currentBranch.films) ? currentBranch.films : [];
+
+      $("ch-counter").textContent = `${pad2(films.length)} FILMS`;
+
+      const tabsHtml = branches.map((b, i) => {
+        const bid = getBranchId(b, i);
+        const isActive = bid === activeInstallmentBranch;
+        return `<button type="button" class="util-btn ep-season-tab inst-branch-tab${isActive ? " active" : ""}" data-branch="${esc(bid)}">${esc(b.label || b.title || bid)}</button>`;
+      }).join("");
+
+      const summaryHtml = currentBranch.summary
+        ? `<div class="inst-branch-summary"><span class="mono-label inst-summary-label">CONTINUITY OVERVIEW</span><p class="inst-summary-text">${esc(currentBranch.summary)}</p></div>`
+        : "";
+
+      container.innerHTML = `
+        <div class="ep-toolbar inst-toolbar">
+          <div class="view-toggle ep-season-tabs inst-branch-tabs" role="tablist" aria-label="Continuity Timelines">${tabsHtml}</div>
+          <span class="mono-label inst-count-label">${films.length} INSTALLMENT${films.length === 1 ? "" : "S"}</span>
+        </div>
+        ${summaryHtml}
+        <div class="ep-list inst-film-list" id="ch-inst-list"></div>
+      `;
+
+      container.querySelectorAll(".inst-branch-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeInstallmentBranch = btn.dataset.branch;
+          renderInstallments();
+          playTone(540, 0.04);
+        });
+      });
+
+      const listEl = container.querySelector("#ch-inst-list");
+      const allEntries = getEntries(activeItem);
+
+      films.forEach((film, i) => {
+        const numLabel = film.number != null
+          ? (typeof film.number === "number" ? `#${pad2(film.number)}` : String(film.number))
+          : `#${pad2(i + 1)}`;
+        const dossierIds = Array.isArray(film.dossiers) ? film.dossiers : [];
+        const validChips = dossierIds
+          .map((did) => allEntries.find((x) => x.id === did))
+          .filter((target) => target && !isLocked(resolveEntry(target)));
+
+        const chipsHtml = validChips.length
+          ? `<div class="ep-dossiers">${validChips
+              .map((target) => `<button type="button" class="connection-chip ep-dossier-chip episode-dossier-chip" data-dossier="${esc(target.id)}">${esc(target.title)} &rarr;</button>`)
+              .join("")}</div>`
+          : "";
+
+        const card = document.createElement("article");
+        card.className = "ep-card inst-film-card";
+        card.innerHTML = `
+          <div class="ep-card-head">
+            <div class="ep-card-meta">
+              <span class="card-type-pill">${esc(numLabel)}</span>
+              ${film.year ? `<span class="meta-badge">${esc(film.year)}</span>` : ""}
+              ${film.runtime ? `<span class="meta-badge">${esc(film.runtime)}</span>` : ""}
+            </div>
+          </div>
+          <h3 class="ep-card-title">${esc(film.title || `Film ${i + 1}`)}</h3>
+          ${film.summary ? `<p class="ep-card-summary">${esc(film.summary)}</p>` : ""}
+          ${chipsHtml}
+        `;
+
+        card.querySelectorAll(".ep-dossier-chip").forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const did = chip.dataset.dossier;
+            const target = allEntries.find((x) => x.id === did);
+            if (target && !isLocked(resolveEntry(target))) {
+              openModal(target);
+            }
+          });
+        });
+
+        listEl.appendChild(card);
+      });
+    }
+
     function renderCurrentView() {
       const epEl = $("ch-episodes");
       if (viewMode === "episodes") {
@@ -2340,9 +2442,13 @@
         $("ch-board").classList.add("hidden");
         if (epEl) epEl.classList.remove("hidden");
         const hasSeasons = activeItem && Array.isArray(activeItem.seasons) && activeItem.seasons.length > 0;
+        const hasInstallments = !hasSeasons && activeItem && Array.isArray(activeItem.installments) && activeItem.installments.length > 0;
         if (hasSeasons) {
           if (epEl) epEl.setAttribute("aria-label", "Seasons and Episodes Guide");
           renderEpisodes();
+        } else if (hasInstallments) {
+          if (epEl) epEl.setAttribute("aria-label", activeItem.installmentsLabel || "Films and Timelines Guide");
+          renderInstallments();
         } else {
           renderWatchOrder();
         }
@@ -2590,6 +2696,7 @@
       const surfaceEl = $("ch-board-surface");
       const svgEl = $("ch-board-strings");
       const nodesEl = $("ch-board-nodes");
+      const branchBarEl = $("ch-board-branch-bar");
       if (!canvasEl || !surfaceEl || !svgEl || !nodesEl) return;
       nodesEl.innerHTML = "";
       svgEl.innerHTML = "";
@@ -2597,6 +2704,29 @@
 
       const entries = filteredEntries.map(resolveEntry);
       $("ch-counter").textContent = `${pad2(entries.length)} NODES`;
+
+      const branches = activeItem && Array.isArray(activeItem.branches) ? activeItem.branches : [];
+      if (activeBoardBranch && !branches.some((b) => b.id === activeBoardBranch)) {
+        activeBoardBranch = null;
+      }
+      if (branchBarEl) {
+        if (!branches.length) {
+          branchBarEl.classList.add("hidden");
+          branchBarEl.innerHTML = "";
+        } else {
+          branchBarEl.classList.remove("hidden");
+          branchBarEl.innerHTML = `
+            <span class="mono-label board-branch-label">TIMELINE:</span>
+            <button type="button" class="util-btn board-branch-pill${!activeBoardBranch ? " active" : ""}" data-branch="all">ALL TIMELINES</button>
+            ${branches
+              .map(
+                (b) =>
+                  `<button type="button" class="util-btn board-branch-pill${activeBoardBranch === b.id ? " active" : ""}" data-branch="${esc(b.id)}"${b.accent ? ` data-accent="${esc(b.accent)}"` : ""}>${esc(b.label || b.id)}</button>`
+              )
+              .join("")}
+          `;
+        }
+      }
 
       const width = Math.max(760, canvasEl.clientWidth || 960);
       const maxCols = boardFullscreen ? 6 : 4;
@@ -2734,12 +2864,52 @@
         });
       }
 
+      function applyBranchHighlight() {
+        if (!activeBoardBranch) {
+          Object.values(nodeEls).forEach((el) => el.classList.remove("is-branch-match", "is-dimmed"));
+          edgeList.forEach(({ line }) => line.classList.remove("is-branch-edge", "is-dimmed"));
+          return;
+        }
+        const matchedIds = new Set();
+        entries.forEach((d) => {
+          if (entryHasBranch(d, activeBoardBranch)) matchedIds.add(d.id);
+        });
+        Object.entries(nodeEls).forEach(([nid, el]) => {
+          const match = matchedIds.has(nid);
+          el.classList.toggle("is-branch-match", match);
+          el.classList.toggle("is-dimmed", !match);
+        });
+        edgeList.forEach(({ a, b, line }) => {
+          const bothMatch = matchedIds.has(a) && matchedIds.has(b);
+          line.classList.toggle("is-branch-edge", bothMatch);
+          line.classList.toggle("is-dimmed", !bothMatch);
+        });
+      }
+
+      if (branchBarEl && branches.length) {
+        branchBarEl.querySelectorAll(".board-branch-pill").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const bid = btn.dataset.branch;
+            activeBoardBranch = bid === "all" ? null : bid;
+            branchBarEl.querySelectorAll(".board-branch-pill").forEach((b) => {
+              const bId = b.dataset.branch;
+              b.classList.toggle("active", activeBoardBranch ? bId === activeBoardBranch : bId === "all");
+            });
+            applyBranchHighlight();
+            playTone(540, 0.04);
+          });
+        });
+      }
+
       function highlightNode(id, active) {
         if (!active) {
           Object.values(nodeEls).forEach((el) => el.classList.remove("is-dimmed", "is-linked"));
           edgeList.forEach(({ line }) => line.classList.remove("is-active", "is-dimmed"));
+          applyBranchHighlight();
           return;
         }
+        Object.values(nodeEls).forEach((el) => el.classList.remove("is-dimmed", "is-linked"));
+        edgeList.forEach(({ line }) => line.classList.remove("is-active", "is-dimmed"));
         const linked = new Set([id]);
         edgeList.forEach(({ a, b, line }) => {
           if (a === id || b === id) {
@@ -2756,6 +2926,7 @@
       }
 
       drawStrings();
+      applyBranchHighlight();
       resetBoardView(false);
     }
 
@@ -3696,17 +3867,21 @@
       loadTargetTime(); updateCountdown();
 
       activeSeasonNum = null;
+      activeInstallmentBranch = null;
+      activeBoardBranch = null;
       woPriorityFilter = "all";
       woMediumFilter = "all";
       const hasSeasons = Array.isArray(item.seasons) && item.seasons.length > 0;
-      const hasWatchOrder = !hasSeasons && Array.isArray(item.watchOrder) && item.watchOrder.length > 0;
+      const hasInstallments = !hasSeasons && Array.isArray(item.installments) && item.installments.length > 0;
+      const hasWatchOrder = !hasSeasons && !hasInstallments && Array.isArray(item.watchOrder) && item.watchOrder.length > 0;
       const epTab = $("ch-view-episodes");
       if (epTab) {
-        epTab.classList.toggle("hidden", !hasSeasons && !hasWatchOrder);
+        epTab.classList.toggle("hidden", !hasSeasons && !hasInstallments && !hasWatchOrder);
         if (hasSeasons) epTab.textContent = "EPISODES";
+        else if (hasInstallments) epTab.textContent = item.installmentsLabel || "FILMS & TIMELINES";
         else if (hasWatchOrder) epTab.textContent = item.watchOrderLabel || "WATCH ORDER";
       }
-      if (!hasSeasons && !hasWatchOrder && viewMode === "episodes") setViewMode("carousel");
+      if (!hasSeasons && !hasInstallments && !hasWatchOrder && viewMode === "episodes") setViewMode("carousel");
       if (hasSeasons && getSyncSpoiler()) syncSpoilerFromWatched();
 
       currentCategory = "all"; currentSector = "all"; searchQuery = ""; pinnedOnly = false;
