@@ -1,4 +1,13 @@
 (() => {
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   function buildShell(root, cfg) {
     const showHubBar = cfg.showHubBar !== false;
     const gateHtml =
@@ -38,6 +47,11 @@
                   <button class="util-btn hidden" id="ch-open-trailer" title="Watch Trailer">&#9654; TRAILER</button>
                   <button class="util-btn hidden" id="ch-share-show" title="Copy shareable link to this show/film">SHARE LINK</button>
                   ${cfg.about ? `<button class="util-btn" id="ch-open-about" title="About this archive">${cfg.about.navLabel || "ABOUT"}</button>` : ""}
+                  ${
+                    cfg.repoUrl
+                      ? `<a class="util-btn repo-link-btn" id="ch-repo-header" href="${esc(cfg.repoUrl)}" target="_blank" rel="noopener noreferrer" title="View source repository on GitHub"><svg class="repo-gh-icon" viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>${esc(cfg.repoLabel || "GITHUB")}</span></a>`
+                      : ""
+                  }
                   <button class="util-btn hub-browse-btn" id="ch-open-picker">${cfg.browseButtonLabel || "BROWSE &#9662;"}</button>
                 </div>
               </nav>
@@ -208,6 +222,18 @@
           </div>
           <div class="episodes-view hidden" id="ch-episodes" aria-label="Seasons and Episodes Guide"></div>
         </section>
+        ${
+          cfg.repoUrl || cfg.footerNote
+            ? `<footer class="hub-footer" id="ch-site-footer">
+                ${cfg.footerNote ? `<span class="hub-footer-note">${esc(cfg.footerNote)}</span>` : ""}
+                ${
+                  cfg.repoUrl
+                    ? `<a class="hub-footer-link" href="${esc(cfg.repoUrl)}" target="_blank" rel="noopener noreferrer"><svg class="repo-gh-icon" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> View on GitHub &#8599;</a>`
+                    : ""
+                }
+              </footer>`
+            : ""
+        }
       </div>
 
       ${
@@ -632,6 +658,19 @@
 
     // Episodes Watch Tracking & Spoiler Sync
     let activeSeasonNum = null;
+    let woPriorityFilter = "all";
+    let woMediumFilter = "all";
+    function getWatchedOrderSet(showId) {
+      if (!showId) return new Set();
+      try {
+        const raw = localStorage.getItem(`${prefix}_wo_watched_${showId}`);
+        return new Set(raw ? JSON.parse(raw) : []);
+      } catch { return new Set(); }
+    }
+    function saveWatchedOrderSet(showId, set) {
+      if (!showId) return;
+      try { localStorage.setItem(`${prefix}_wo_watched_${showId}`, JSON.stringify(Array.from(set))); } catch {}
+    }
     function getWatchedEpisodesSet(showId) {
       if (!showId) return new Set();
       try {
@@ -1686,6 +1725,214 @@
       });
     }
 
+    function normalizeWoPriority(p) {
+      return String(p || "").trim().toLowerCase().replace(/[\s_]+/g, "-");
+    }
+
+    function normalizeWoMedium(m) {
+      const s = String(m || "").trim().toLowerCase();
+      if (s.includes("series") || s.includes("tv") || s.includes("show")) return "series";
+      return "film";
+    }
+
+    function renderWatchOrder() {
+      const container = $("ch-episodes");
+      if (!container || !activeItem) return;
+      container.setAttribute("aria-label", activeItem.watchOrderLabel || "Watch Order");
+      const orderList = Array.isArray(activeItem.watchOrder) ? activeItem.watchOrder : [];
+      if (!orderList.length) {
+        container.innerHTML = `<p class="mono-label picker-empty">NO WATCH ORDER AVAILABLE</p>`;
+        return;
+      }
+
+      const watchedSet = getWatchedOrderSet(activeItem.id);
+      const getEntryKey = (entry, idx) => String(entry.id || entry.order || idx + 1);
+
+      const essentialItems = orderList.filter((e) => normalizeWoPriority(e.priority) === "essential");
+      const essentialWatched = essentialItems.filter((e) => {
+        const origIdx = orderList.indexOf(e);
+        return watchedSet.has(getEntryKey(e, origIdx));
+      }).length;
+      const totalWatched = orderList.filter((e, i) => watchedSet.has(getEntryKey(e, i))).length;
+      const pct = essentialItems.length
+        ? Math.round((essentialWatched / essentialItems.length) * 100)
+        : Math.round((totalWatched / orderList.length) * 100);
+
+      const filtered = orderList
+        .map((entry, idx) => ({ entry, idx }))
+        .filter(({ entry }) => {
+          if (woPriorityFilter !== "all" && normalizeWoPriority(entry.priority) !== woPriorityFilter) return false;
+          if (woMediumFilter !== "all" && normalizeWoMedium(entry.medium) !== woMediumFilter) return false;
+          return true;
+        });
+
+      $("ch-counter").textContent = `${pad2(filtered.length)} ENTRIES`;
+
+      const priorityPills = [
+        { id: "all", label: "ALL" },
+        { id: "essential", label: "ESSENTIAL" },
+        { id: "recommended", label: "RECOMMENDED" },
+        { id: "deep-lore", label: "DEEP LORE" },
+      ]
+        .map((p) => `<button type="button" class="util-btn wo-pri-btn${woPriorityFilter === p.id ? " active" : ""}" data-priority="${p.id}">${p.label}</button>`)
+        .join("");
+
+      const mediumPills = [
+        { id: "all", label: "ALL" },
+        { id: "film", label: "FILMS" },
+        { id: "series", label: "SERIES" },
+      ]
+        .map((m) => `<button type="button" class="util-btn wo-med-btn${woMediumFilter === m.id ? " active" : ""}" data-medium="${m.id}">${m.label}</button>`)
+        .join("");
+
+      const progressText = essentialItems.length
+        ? `${essentialWatched} / ${essentialItems.length} ESSENTIAL WATCHED &middot; ${totalWatched} / ${orderList.length} TOTAL`
+        : `${totalWatched} / ${orderList.length} WATCHED`;
+
+      container.innerHTML = `
+        <div class="ep-toolbar wo-toolbar">
+          <div class="wo-filter-groups">
+            <div class="view-toggle wo-filter-group" role="group" aria-label="Filter by priority">${priorityPills}</div>
+            <div class="view-toggle wo-filter-group" role="group" aria-label="Filter by medium">${mediumPills}</div>
+          </div>
+          <div class="ep-progress-wrap wo-progress-wrap">
+            <span class="mono-label ep-progress-label">${progressText}</span>
+            <div class="ep-progress-track"><div class="ep-progress-fill" style="width:${pct}%"></div></div>
+          </div>
+        </div>
+        <div class="wo-list" id="ch-wo-list"></div>
+      `;
+
+      container.querySelectorAll(".wo-pri-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          woPriorityFilter = btn.dataset.priority;
+          renderWatchOrder();
+          playTone(540, 0.04);
+        });
+      });
+
+      container.querySelectorAll(".wo-med-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          woMediumFilter = btn.dataset.medium;
+          renderWatchOrder();
+          playTone(540, 0.04);
+        });
+      });
+
+      const listEl = container.querySelector("#ch-wo-list");
+      if (!filtered.length) {
+        listEl.innerHTML = `<div class="empty-state"><p>NO WATCH ORDER ENTRIES MATCH CURRENT FILTERS</p><button type="button" class="util-btn" id="ch-wo-reset">RESET FILTERS</button></div>`;
+        const resetBtn = listEl.querySelector("#ch-wo-reset");
+        if (resetBtn) {
+          resetBtn.addEventListener("click", () => {
+            woPriorityFilter = "all";
+            woMediumFilter = "all";
+            renderWatchOrder();
+            playTone(500, 0.04);
+          });
+        }
+        return;
+      }
+
+      const allEntries = getEntries(activeItem);
+
+      filtered.forEach(({ entry, idx }) => {
+        const key = getEntryKey(entry, idx);
+        const isWatched = watchedSet.has(key);
+        const orderNum = entry.order != null ? entry.order : idx + 1;
+        const normMed = normalizeWoMedium(entry.medium);
+        const medLabel = normMed === "series" ? "TV SERIES" : "FILM";
+        const normPri = normalizeWoPriority(entry.priority);
+        const priLabel =
+          normPri === "essential"
+            ? "ESSENTIAL"
+            : normPri === "recommended"
+            ? "RECOMMENDED"
+            : normPri === "deep-lore"
+            ? "DEEP LORE"
+            : String(entry.priority || "").toUpperCase();
+
+        const dossierIds = Array.isArray(entry.dossiers) ? entry.dossiers : [];
+        const validChips = dossierIds
+          .map((did) => allEntries.find((x) => x.id === did))
+          .filter((target) => target && !isLocked(resolveEntry(target)));
+
+        const chipsHtml = validChips.length
+          ? `<div class="ep-dossiers wo-dossiers">${validChips
+              .map((target) => `<button type="button" class="connection-chip ep-dossier-chip" data-dossier="${esc(target.id)}">${esc(target.title)} &rarr;</button>`)
+              .join("")}</div>`
+          : "";
+
+        const card = document.createElement("article");
+        card.className = `ep-card wo-card${isWatched ? " is-watched" : ""}${normPri ? ` pri-${normPri}` : ""}`;
+
+        card.innerHTML = `
+          <div class="ep-card-head wo-card-head">
+            <div class="ep-card-meta wo-card-meta">
+              <span class="wo-order-badge">#${pad2(orderNum)}</span>
+              <span class="meta-badge wo-medium-badge">${esc(medLabel)}</span>
+              ${priLabel ? `<span class="meta-badge wo-priority-badge pri-${esc(normPri)}">${esc(priLabel)}</span>` : ""}
+              ${entry.phase ? `<span class="meta-badge wo-phase-tag">${esc(entry.phase)}</span>` : ""}
+            </div>
+            <div class="wo-card-actions">
+              ${entry.trailerUrl ? `<button type="button" class="util-btn wo-trailer-btn" title="Watch Trailer">&#9654; TRAILER</button>` : ""}
+              <button type="button" class="util-btn ep-watch-btn wo-watch-btn${isWatched ? " active" : ""}" aria-pressed="${isWatched}">${isWatched ? "&#10003; WATCHED" : "MARK WATCHED"}</button>
+            </div>
+          </div>
+          <div class="wo-title-row">
+            <h3 class="ep-card-title wo-card-title">${esc(entry.title || "Untitled")}</h3>
+            ${
+              entry.year || entry.runtimeOrEps
+                ? `<span class="mono-label wo-meta-sub">${[entry.year, entry.runtimeOrEps].filter(Boolean).map(esc).join(" &middot; ")}</span>`
+                : ""
+            }
+          </div>
+          ${
+            entry.whyWatch
+              ? `<div class="wo-detail-block"><span class="wo-detail-label">WHY WATCH</span><p class="wo-detail-text">${esc(entry.whyWatch)}</p></div>`
+              : ""
+          }
+          ${
+            entry.connectsTo
+              ? `<div class="wo-detail-block"><span class="wo-detail-label">HOW IT CONNECTS</span><p class="wo-detail-text">${esc(entry.connectsTo)}</p></div>`
+              : ""
+          }
+          ${chipsHtml}
+        `;
+
+        const watchBtn = card.querySelector(".wo-watch-btn");
+        if (watchBtn) {
+          watchBtn.addEventListener("click", () => {
+            const set = getWatchedOrderSet(activeItem.id);
+            if (set.has(key)) set.delete(key);
+            else set.add(key);
+            saveWatchedOrderSet(activeItem.id, set);
+            renderWatchOrder();
+            playTone(set.has(key) ? 660 : 460, 0.045, "triangle", 0.03);
+          });
+        }
+
+        const trailerBtn = card.querySelector(".wo-trailer-btn");
+        if (trailerBtn && entry.trailerUrl) {
+          trailerBtn.addEventListener("click", () => {
+            openTheater(entry.title || activeItem.title, entry.trailerUrl);
+          });
+        }
+
+        card.querySelectorAll(".ep-dossier-chip").forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const did = chip.dataset.dossier;
+            const target = allEntries.find((x) => x.id === did);
+            if (target && !isLocked(resolveEntry(target))) {
+              openModal(target);
+            }
+          });
+        });
+
+        listEl.appendChild(card);
+      });
+    }
+
     function renderCurrentView() {
       const epEl = $("ch-episodes");
       if (viewMode === "episodes") {
@@ -1695,7 +1942,13 @@
         $("ch-timeline").classList.add("hidden");
         $("ch-board").classList.add("hidden");
         if (epEl) epEl.classList.remove("hidden");
-        renderEpisodes();
+        const hasSeasons = activeItem && Array.isArray(activeItem.seasons) && activeItem.seasons.length > 0;
+        if (hasSeasons) {
+          if (epEl) epEl.setAttribute("aria-label", "Seasons and Episodes Guide");
+          renderEpisodes();
+        } else {
+          renderWatchOrder();
+        }
         return;
       }
       if (epEl) epEl.classList.add("hidden");
@@ -3008,9 +3261,17 @@
       loadTargetTime(); updateCountdown();
 
       activeSeasonNum = null;
+      woPriorityFilter = "all";
+      woMediumFilter = "all";
       const hasSeasons = Array.isArray(item.seasons) && item.seasons.length > 0;
-      if ($("ch-view-episodes")) $("ch-view-episodes").classList.toggle("hidden", !hasSeasons);
-      if (!hasSeasons && viewMode === "episodes") setViewMode("carousel");
+      const hasWatchOrder = !hasSeasons && Array.isArray(item.watchOrder) && item.watchOrder.length > 0;
+      const epTab = $("ch-view-episodes");
+      if (epTab) {
+        epTab.classList.toggle("hidden", !hasSeasons && !hasWatchOrder);
+        if (hasSeasons) epTab.textContent = "EPISODES";
+        else if (hasWatchOrder) epTab.textContent = item.watchOrderLabel || "WATCH ORDER";
+      }
+      if (!hasSeasons && !hasWatchOrder && viewMode === "episodes") setViewMode("carousel");
       if (hasSeasons && getSyncSpoiler()) syncSpoilerFromWatched();
 
       currentCategory = "all"; currentSector = "all"; searchQuery = ""; pinnedOnly = false;
