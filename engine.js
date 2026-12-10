@@ -143,10 +143,15 @@
           <div class="carousel-footer" id="ch-footer"><div class="dots-container" id="ch-dots" role="tablist"></div></div>
           <div class="timeline-view hidden" id="ch-timeline"><div class="timeline-spine" aria-hidden="true"></div><div class="timeline-list" id="ch-timeline-list"></div></div>
           <div class="board-view hidden" id="ch-board" aria-label="Conspiracy Board">
-            <div class="board-toolbar-hint mono-label">CONSPIRACY BOARD // HOVER TO TRACE CONNECTIONS &middot; DRAG NODES TO MOVE &middot; DOUBLE-CLICK TO OPEN</div>
+            <div class="board-toolbar">
+              <div class="board-toolbar-hint mono-label">CONSPIRACY BOARD // HOVER TO TRACE CONNECTIONS &middot; DRAG NODES TO MOVE &middot; DOUBLE-CLICK TO OPEN</div>
+              <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" title="Toggle Full-Screen Conspiracy Board (Desktop)">&#x26F6; FULL SCREEN</button>
+            </div>
             <div class="board-canvas" id="ch-board-canvas">
-              <svg class="board-strings" id="ch-board-strings" aria-hidden="true"></svg>
-              <div class="board-nodes" id="ch-board-nodes"></div>
+              <div class="board-surface" id="ch-board-surface">
+                <svg class="board-strings" id="ch-board-strings" aria-hidden="true"></svg>
+                <div class="board-nodes" id="ch-board-nodes"></div>
+              </div>
             </div>
           </div>
         </section>
@@ -289,6 +294,7 @@
     let stageHovered = false;
     let pinnedOnly = false;
     let modalEntry = null;
+    let boardFullscreen = false;
     const selectedVariants = {};
     const prevValues = { days: "", hours: "", minutes: "", seconds: "" };
 
@@ -793,11 +799,38 @@
       });
     }
 
+    function setBoardFullscreen(on) {
+      const next = Boolean(on) && viewMode === "board" && window.innerWidth >= 900;
+      boardFullscreen = next;
+      const boardEl = $("ch-board");
+      const btn = $("ch-board-fs");
+      if (boardEl) boardEl.classList.toggle("is-fullscreen", boardFullscreen);
+      document.body.classList.toggle("board-fullscreen-open", boardFullscreen);
+      if (btn) {
+        btn.setAttribute("aria-pressed", String(boardFullscreen));
+        btn.innerHTML = boardFullscreen ? "&#x2715; EXIT FULL SCREEN" : "&#x26F6; FULL SCREEN";
+      }
+      if (viewMode === "board") {
+        requestAnimationFrame(() => renderBoard());
+      }
+    }
+
+    function syncSelectedBoardNode() {
+      const nodesEl = $("ch-board-nodes");
+      if (!nodesEl) return;
+      const modalOpen = !$("ch-modal").classList.contains("hidden");
+      const activeId = modalOpen && modalEntry ? modalEntry.id : null;
+      nodesEl.querySelectorAll(".board-node").forEach((n) => {
+        n.classList.toggle("is-selected", Boolean(activeId && n.dataset.id === activeId));
+      });
+    }
+
     function renderBoard() {
       const canvasEl = $("ch-board-canvas");
+      const surfaceEl = $("ch-board-surface");
       const svgEl = $("ch-board-strings");
       const nodesEl = $("ch-board-nodes");
-      if (!canvasEl || !svgEl || !nodesEl) return;
+      if (!canvasEl || !surfaceEl || !svgEl || !nodesEl) return;
       nodesEl.innerHTML = "";
       svgEl.innerHTML = "";
 
@@ -805,12 +838,20 @@
       $("ch-counter").textContent = `${pad2(entries.length)} NODES`;
 
       const width = Math.max(760, canvasEl.clientWidth || 960);
-      const cols = Math.max(3, Math.min(4, Math.floor(width / 245)));
+      const maxCols = boardFullscreen ? 6 : 4;
+      const cols = Math.max(3, Math.min(maxCols, Math.floor(width / 235)));
       const cellW = width / cols;
       const cellH = 224;
       const rows = Math.ceil(entries.length / cols);
-      const totalH = Math.max(520, rows * cellH + 80);
-      canvasEl.style.height = `${totalH}px`;
+      const minH = boardFullscreen ? Math.max(520, canvasEl.clientHeight || 640) : 520;
+      const totalH = Math.max(minH, rows * cellH + 80);
+      if (boardFullscreen) {
+        canvasEl.style.height = "";
+      } else {
+        canvasEl.style.height = `${totalH}px`;
+      }
+      surfaceEl.style.width = `${width}px`;
+      surfaceEl.style.height = `${totalH}px`;
       svgEl.setAttribute("viewBox", `0 0 ${width} ${totalH}`);
 
       const posMap = {};
@@ -877,11 +918,12 @@
 
         node.addEventListener("dblclick", (e) => {
           e.stopPropagation();
-          if (!locked) openModal(filteredEntries[idx]);
+          if (!locked) { activeIndex = idx; openModal(filteredEntries[idx]); }
         });
         node.addEventListener("keydown", (e) => {
           if (e.key === "Enter" && !locked) {
             e.preventDefault();
+            activeIndex = idx;
             openModal(filteredEntries[idx]);
           }
         });
@@ -891,6 +933,7 @@
         nodeEls[d.id] = node;
         nodesEl.appendChild(node);
       });
+      syncSelectedBoardNode();
 
       const edgeList = [];
       const seenPairs = new Set();
@@ -1026,15 +1069,41 @@
         if (!target || isLocked(target)) return;
         const btn = document.createElement("button"); btn.className = "connection-chip"; btn.textContent = `${target.title} →`;
         btn.addEventListener("click", () => {
-          $("ch-modal").classList.add("hidden");
           let ti = filteredEntries.findIndex((x) => x.id === cid);
           if (ti === -1) { resetFilters(); ti = filteredEntries.findIndex((x) => x.id === cid); }
-          if (ti !== -1) { if (viewMode !== "carousel") $("ch-view-carousel").click(); setActiveIndex(ti); }
+          if (ti !== -1) {
+            if (viewMode === "board") {
+              activeIndex = ti;
+              openModal(filteredEntries[ti]);
+            } else {
+              closeModal();
+              if (viewMode !== "carousel") $("ch-view-carousel").click();
+              setActiveIndex(ti);
+            }
+          }
         });
         conns.appendChild(btn);
       });
-      $("ch-modal").classList.remove("hidden");
+      const useSideDrawer = viewMode === "board" && window.innerWidth >= 900;
+      const modalEl = $("ch-modal");
+      modalEl.classList.toggle("is-side-drawer", useSideDrawer);
+      modalEl.classList.remove("hidden");
+      const boardEl = $("ch-board");
+      if (boardEl) boardEl.classList.toggle("has-drawer", useSideDrawer);
+      try { const u = new URL(window.location.href); u.searchParams.set("card", d.id); window.history.replaceState(null, "", u.toString()); } catch {}
+      syncSelectedBoardNode();
       playTone(720, 0.06, "triangle", 0.04);
+    }
+
+    function closeModal() {
+      const modalEl = $("ch-modal");
+      if (modalEl) {
+        modalEl.classList.add("hidden");
+        modalEl.classList.remove("is-side-drawer");
+      }
+      const boardEl = $("ch-board");
+      if (boardEl) boardEl.classList.remove("has-drawer");
+      syncSelectedBoardNode();
     }
 
     function stepModal(delta) {
@@ -1043,7 +1112,8 @@
       for (let i = 0; i < filteredEntries.length; i++) {
         const candIdx = ((next % filteredEntries.length) + filteredEntries.length) % filteredEntries.length;
         if (!isLocked(resolveEntry(filteredEntries[candIdx]))) {
-          setActiveIndex(candIdx);
+          if (viewMode === "board") activeIndex = candIdx;
+          else setActiveIndex(candIdx);
           openModal(filteredEntries[candIdx]);
           return;
         }
@@ -1063,13 +1133,19 @@
       }
     });
 
-    $("ch-modal-close").addEventListener("click", () => $("ch-modal").classList.add("hidden"));
-    $("ch-modal").addEventListener("click", (e) => { if (e.target === $("ch-modal")) $("ch-modal").classList.add("hidden"); });
+    $("ch-modal-close").addEventListener("click", closeModal);
+    $("ch-modal").addEventListener("click", (e) => { if (e.target === $("ch-modal")) closeModal(); });
     $("ch-prev").addEventListener("click", () => setActiveIndex(activeIndex - 1));
     $("ch-next").addEventListener("click", () => setActiveIndex(activeIndex + 1));
-    $("ch-view-carousel").addEventListener("click", () => { viewMode = "carousel"; $("ch-view-carousel").classList.add("active"); $("ch-view-timeline").classList.remove("active"); $("ch-view-board").classList.remove("active"); renderCurrentView(); });
-    $("ch-view-timeline").addEventListener("click", () => { viewMode = "timeline"; $("ch-view-timeline").classList.add("active"); $("ch-view-carousel").classList.remove("active"); $("ch-view-board").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
-    $("ch-view-board").addEventListener("click", () => { viewMode = "board"; $("ch-view-board").classList.add("active"); $("ch-view-carousel").classList.remove("active"); $("ch-view-timeline").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
+    if ($("ch-board-fs")) {
+      $("ch-board-fs").addEventListener("click", () => {
+        setBoardFullscreen(!boardFullscreen);
+        playTone(boardFullscreen ? 660 : 480, 0.05, "triangle", 0.04);
+      });
+    }
+    $("ch-view-carousel").addEventListener("click", () => { if (boardFullscreen) setBoardFullscreen(false); closeModal(); viewMode = "carousel"; $("ch-view-carousel").classList.add("active"); $("ch-view-timeline").classList.remove("active"); $("ch-view-board").classList.remove("active"); renderCurrentView(); });
+    $("ch-view-timeline").addEventListener("click", () => { if (boardFullscreen) setBoardFullscreen(false); closeModal(); viewMode = "timeline"; $("ch-view-timeline").classList.add("active"); $("ch-view-carousel").classList.remove("active"); $("ch-view-board").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
+    $("ch-view-board").addEventListener("click", () => { closeModal(); viewMode = "board"; $("ch-view-board").classList.add("active"); $("ch-view-carousel").classList.remove("active"); $("ch-view-timeline").classList.remove("active"); if (autoplayTimer) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); } renderCurrentView(); });
     $("ch-btn-autoplay").addEventListener("click", () => {
       const on = $("ch-btn-autoplay").getAttribute("aria-pressed") === "true";
       if (on) { clearInterval(autoplayTimer); autoplayTimer = null; $("ch-btn-autoplay").setAttribute("aria-pressed", "false"); }
@@ -1083,7 +1159,17 @@
     $("ch-shortcuts-modal").addEventListener("click", (e) => { if (e.target === $("ch-shortcuts-modal")) $("ch-shortcuts-modal").classList.add("hidden"); });
 
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { $("ch-modal").classList.add("hidden"); if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden"); $("ch-shortcuts-modal").classList.add("hidden"); return; }
+      if (e.key === "Escape") {
+        const hadOverlay =
+          !$("ch-modal").classList.contains("hidden") ||
+          ($("ch-picker-modal") && !$("ch-picker-modal").classList.contains("hidden")) ||
+          !$("ch-shortcuts-modal").classList.contains("hidden");
+        closeModal();
+        if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
+        $("ch-shortcuts-modal").classList.add("hidden");
+        if (!hadOverlay && boardFullscreen) setBoardFullscreen(false);
+        return;
+      }
       if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
       if (e.key === "?") { e.preventDefault(); $("ch-shortcuts-modal").classList.toggle("hidden"); return; }
       if (e.key === "/") { e.preventDefault(); $("ch-search").focus(); return; }
@@ -1132,7 +1218,18 @@
     }
     window.addEventListener("pointerup", finishDrag);
     window.addEventListener("pointercancel", finishDrag);
-    window.addEventListener("resize", () => { if (viewMode === "carousel") centerActive(false); });
+    window.addEventListener("resize", () => {
+      if (viewMode === "carousel") centerActive(false);
+      if (viewMode === "board") {
+        if (boardFullscreen && window.innerWidth < 900) setBoardFullscreen(false);
+        const modalOpen = !$("ch-modal").classList.contains("hidden");
+        if (modalOpen) {
+          const useSideDrawer = window.innerWidth >= 900;
+          $("ch-modal").classList.toggle("is-side-drawer", useSideDrawer);
+          if ($("ch-board")) $("ch-board").classList.toggle("has-drawer", useSideDrawer);
+        }
+      }
+    });
 
     const canvas = $("cosmos-canvas"); const ctx = canvas.getContext("2d"); let particles = [];
     function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
@@ -1163,6 +1260,7 @@
     window.addEventListener("resize", () => { resizeCanvas(); initParticles(); });
 
     function loadItem(itemId) {
+      closeModal();
       const item = cfg.items[itemId] || cfg.items[cfg.defaultItem] || Object.values(cfg.items)[0];
       activeItem = item;
       localStorage.setItem(`${prefix}_active`, item.id);
