@@ -815,6 +815,7 @@
       if ($("ch-hub-back-btn")) $("ch-hub-back-btn").classList.add("hidden");
       if ($("ch-open-trailer")) $("ch-open-trailer").classList.add("hidden");
       if ($("ch-share-show")) $("ch-share-show").classList.add("hidden");
+      if ($("ch-open-about")) $("ch-open-about").classList.remove("hidden");
       document.title = cfg.hubTitle || `${cfg.hubLogo || "CLOCK-HUB"} // ${cfg.hubTag || "DIRECTORY"}`;
       if (cfg.queryParam) {
         try {
@@ -895,6 +896,7 @@
       if ($("ch-hub-home")) $("ch-hub-home").classList.add("hidden");
       if ($("ch-hub-back-btn") && cfg.hubHome !== false) $("ch-hub-back-btn").classList.remove("hidden");
       if ($("ch-share-show")) $("ch-share-show").classList.remove("hidden");
+      if ($("ch-open-about")) $("ch-open-about").classList.add("hidden");
     }
 
     if ($("ch-about-close")) $("ch-about-close").addEventListener("click", () => $("ch-about-modal").classList.add("hidden"));
