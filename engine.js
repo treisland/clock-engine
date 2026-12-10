@@ -214,6 +214,14 @@
                 <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" title="Toggle Full-Screen Conspiracy Board (Desktop)">&#x26F6; FULL SCREEN</button>
               </div>
             </div>
+            <div class="board-layout-bar" id="ch-board-layout-bar" role="group" aria-label="Board layout">
+              <span class="mono-label board-layout-label">LAYOUT:</span>
+              <button type="button" class="util-btn board-layout-pill active" data-layout="network">NETWORK</button>
+              <button type="button" class="util-btn board-layout-pill" data-layout="timeline">TIMELINE</button>
+              <button type="button" class="util-btn board-layout-pill" data-layout="columns">COLUMNS</button>
+              <button type="button" class="util-btn board-layout-pill" data-layout="ring">RING</button>
+              <button type="button" class="util-btn board-reset-pos-btn hidden" id="ch-board-reset-pos" title="Reset custom dragged node positions for this layout">RESET LAYOUT</button>
+            </div>
             <div class="board-branch-bar hidden" id="ch-board-branch-bar" role="group" aria-label="Continuity branches"></div>
             <div class="board-canvas" id="ch-board-canvas">
               <div class="board-surface" id="ch-board-surface">
@@ -499,8 +507,42 @@
     let boardPosMap = {};
     let focusedBoardNodeId = null;
     let activeBoardBranch = null;
+    let boardLayout = "network";
     const selectedVariants = {};
     const prevValues = { days: "", hours: "", minutes: "", seconds: "" };
+
+    function getBoardPosKey(showId, layout) {
+      return `${prefix}:boardpos:${showId}:${layout}`;
+    }
+
+    function loadBoardCustomPositions(showId, layout) {
+      if (!showId) return {};
+      try {
+        const raw = localStorage.getItem(getBoardPosKey(showId, layout));
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveBoardCustomPositions(showId, layout, map) {
+      if (!showId) return;
+      try {
+        if (!map || !Object.keys(map).length) {
+          localStorage.removeItem(getBoardPosKey(showId, layout));
+        } else {
+          localStorage.setItem(getBoardPosKey(showId, layout), JSON.stringify(map));
+        }
+      } catch {}
+    }
+
+    function syncBoardResetPosButton() {
+      const btn = $("ch-board-reset-pos");
+      if (!btn) return;
+      const saved = activeItem ? loadBoardCustomPositions(activeItem.id, boardLayout) : {};
+      btn.classList.toggle("hidden", Object.keys(saved).length === 0);
+    }
 
     function resolveEntry(d) {
       if (!d || !d.variants || !d.variants.length) return d;
@@ -2768,34 +2810,162 @@
         }
       }
 
-      const width = Math.max(760, canvasEl.clientWidth || 960);
-      const maxCols = boardFullscreen ? 6 : 4;
-      const cols = Math.max(3, Math.min(maxCols, Math.floor(width / 235)));
-      const cellW = width / cols;
-      const cellH = 224;
-      const rows = Math.ceil(entries.length / cols);
-      const minH = boardFullscreen ? Math.max(520, canvasEl.clientHeight || 640) : 520;
-      const totalH = Math.max(minH, rows * cellH + 80);
-      if (boardFullscreen) {
-        canvasEl.style.height = "";
-      } else {
-        canvasEl.style.height = `${totalH}px`;
+      const layoutBarEl = $("ch-board-layout-bar");
+      if (layoutBarEl) {
+        layoutBarEl.querySelectorAll(".board-layout-pill").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.layout === boardLayout);
+        });
       }
-      surfaceEl.style.width = `${width}px`;
-      surfaceEl.style.height = `${totalH}px`;
-      svgEl.setAttribute("viewBox", `0 0 ${width} ${totalH}`);
+      syncBoardResetPosButton();
+
+      const baseWidth = Math.max(760, canvasEl.clientWidth || 960);
+      const minH = boardFullscreen ? Math.max(520, canvasEl.clientHeight || 640) : 520;
+      let width = baseWidth;
+      let totalH = minH;
 
       const posMap = {};
       boardPosMap = posMap;
       const nodeEls = {};
 
+      if (boardLayout === "timeline") {
+        const sortedPairs = entries
+          .map((d, idx) => ({
+            d,
+            idx,
+            order: Number.isFinite(d.chronologyOrder) ? d.chronologyOrder : (d.minSeason || 1) * 1000 + idx,
+          }))
+          .sort((a, b) => a.order - b.order || a.idx - b.idx);
+
+        const rowKeyFor = (d) => {
+          if (branches.length) {
+            const match = branches.find((b) => entryHasBranch(d, b.id));
+            return match ? match.id : "_other";
+          }
+          const sec = getSector(d);
+          if (sec) return sec;
+          return d.type || "other";
+        };
+
+        const rowKeys = [];
+        if (branches.length) {
+          branches.forEach((b) => {
+            if (entries.some((d) => entryHasBranch(d, b.id))) rowKeys.push(b.id);
+          });
+          if (entries.some((d) => !branches.some((b) => entryHasBranch(d, b.id)))) rowKeys.push("_other");
+        } else {
+          sortedPairs.forEach(({ d }) => {
+            const k = rowKeyFor(d);
+            if (!rowKeys.includes(k)) rowKeys.push(k);
+          });
+        }
+        if (!rowKeys.length) rowKeys.push("_default");
+
+        const padX = 140;
+        const padY = 125;
+        const colStep = 225;
+        const rowStep = 232;
+        width = Math.max(baseWidth, padX * 2 + Math.max(0, sortedPairs.length - 1) * colStep);
+        totalH = Math.max(minH, padY + Math.max(0, rowKeys.length - 1) * rowStep + 125);
+
+        sortedPairs.forEach(({ d }, sIdx) => {
+          const rIdx = Math.max(0, rowKeys.indexOf(rowKeyFor(d)));
+          posMap[d.id] = {
+            x: padX + sIdx * colStep,
+            y: padY + rIdx * rowStep,
+          };
+        });
+      } else if (boardLayout === "columns") {
+        const groups = {};
+        entries.forEach((d) => {
+          const k = d.type || "other";
+          if (!groups[k]) groups[k] = [];
+          groups[k].push(d);
+        });
+        const catOrder = (activeItem && Array.isArray(activeItem.categories) ? activeItem.categories : [])
+          .filter((c) => c.id !== "all")
+          .map((c) => c.id);
+        const colKeys = [];
+        catOrder.forEach((id) => {
+          if (groups[id] && groups[id].length) colKeys.push(id);
+        });
+        Object.keys(groups).forEach((k) => {
+          if (!colKeys.includes(k)) colKeys.push(k);
+        });
+
+        const padX = 135;
+        const padY = 120;
+        const colW = 240;
+        const rowH = 224;
+        const maxColLen = colKeys.reduce((m, k) => Math.max(m, groups[k].length), 0);
+        width = Math.max(baseWidth, padX * 2 + Math.max(0, colKeys.length - 1) * colW);
+        totalH = Math.max(minH, padY + Math.max(0, maxColLen - 1) * rowH + 120);
+
+        colKeys.forEach((k, cIdx) => {
+          groups[k].forEach((d, rIdx) => {
+            posMap[d.id] = {
+              x: padX + cIdx * colW,
+              y: padY + rIdx * rowH,
+            };
+          });
+        });
+      } else if (boardLayout === "ring") {
+        const n = entries.length;
+        if (n <= 1) {
+          totalH = minH;
+          if (n === 1) posMap[entries[0].id] = { x: width / 2, y: totalH / 2 };
+        } else {
+          const minCirc = n * 225;
+          const rx = Math.max(280, baseWidth * 0.36, (minCirc / (Math.PI * 2)) * 1.18);
+          const ry = Math.max(205, minH * 0.36, (minCirc / (Math.PI * 2)) * 0.85);
+          width = Math.max(baseWidth, Math.ceil(rx * 2 + 260));
+          totalH = Math.max(minH, Math.ceil(ry * 2 + 250));
+          const cx = width / 2;
+          const cy = totalH / 2;
+          entries.forEach((d, idx) => {
+            const angle = (idx / n) * Math.PI * 2 - Math.PI / 2;
+            posMap[d.id] = {
+              x: cx + Math.cos(angle) * rx,
+              y: cy + Math.sin(angle) * ry,
+            };
+          });
+        }
+      } else {
+        const maxCols = boardFullscreen ? 6 : 4;
+        const cols = Math.max(3, Math.min(maxCols, Math.floor(width / 235)));
+        const cellW = width / cols;
+        const cellH = 224;
+        const rows = Math.ceil(entries.length / cols);
+        totalH = Math.max(minH, rows * cellH + 80);
+        entries.forEach((d, idx) => {
+          const col = idx % cols;
+          const row = Math.floor(idx / cols);
+          const staggerY = col % 2 === 1 ? 26 : 0;
+          posMap[d.id] = {
+            x: col * cellW + cellW / 2,
+            y: row * cellH + 115 + staggerY,
+          };
+        });
+      }
+
+      const customPositions = activeItem ? loadBoardCustomPositions(activeItem.id, boardLayout) : {};
+      entries.forEach((d) => {
+        const saved = customPositions[d.id];
+        if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+          posMap[d.id] = { x: saved.x, y: saved.y };
+        }
+      });
+
+      if (boardFullscreen) {
+        canvasEl.style.height = "";
+      } else {
+        canvasEl.style.height = `${Math.min(760, totalH)}px`;
+      }
+      surfaceEl.style.width = `${width}px`;
+      surfaceEl.style.height = `${totalH}px`;
+      svgEl.setAttribute("viewBox", `0 0 ${width} ${totalH}`);
+
       entries.forEach((d, idx) => {
-        const col = idx % cols;
-        const row = Math.floor(idx / cols);
-        const staggerY = (col % 2 === 1) ? 26 : 0;
-        const x = col * cellW + cellW / 2;
-        const y = row * cellH + 115 + staggerY;
-        posMap[d.id] = { x, y };
+        const { x, y } = posMap[d.id];
 
         const locked = isLocked(d);
         const node = document.createElement("div");
@@ -2833,7 +3003,8 @@
           function onMove(ev) {
             const rawDx = ev.clientX - startX;
             const rawDy = ev.clientY - startY;
-            if (Math.abs(rawDx) > 4 || Math.abs(rawDy) > 4) nodeMoved = true;
+            if (!nodeMoved && Math.hypot(rawDx, rawDy) > 5) nodeMoved = true;
+            if (!nodeMoved) return;
             posMap[d.id].x = Math.max(-1200, Math.min(width + 1200, origX + rawDx / boardScale));
             posMap[d.id].y = Math.max(-1200, Math.min(totalH + 1200, origY + rawDy / boardScale));
             node.style.left = `${posMap[d.id].x}px`;
@@ -2845,6 +3016,15 @@
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onUp);
+            if (nodeMoved && activeItem) {
+              const saved = loadBoardCustomPositions(activeItem.id, boardLayout);
+              saved[d.id] = {
+                x: Math.round(posMap[d.id].x * 10) / 10,
+                y: Math.round(posMap[d.id].y * 10) / 10,
+              };
+              saveBoardCustomPositions(activeItem.id, boardLayout, saved);
+              syncBoardResetPosButton();
+            }
           }
           window.addEventListener("pointermove", onMove);
           window.addEventListener("pointerup", onUp);
@@ -2853,7 +3033,7 @@
 
         node.addEventListener("click", (e) => {
           e.stopPropagation();
-          if (nodeMoved) return;
+          if (nodeMoved) { nodeMoved = false; return; }
           activeIndex = idx;
           const modalEl = $("ch-modal");
           const drawerOpen = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
@@ -2866,6 +3046,7 @@
         node.addEventListener("keydown", (e) => {
           if (e.key === "Enter" && !locked) {
             e.preventDefault();
+            e.stopPropagation();
             activeIndex = idx;
             openModal(filteredEntries[idx]);
           }
@@ -3342,6 +3523,7 @@
           if (viewMode === "board") activeIndex = candIdx;
           else setActiveIndex(candIdx);
           openModal(filteredEntries[candIdx]);
+          if (viewMode === "board") focusBoardNode(filteredEntries[candIdx].id, true);
           return;
         }
         next += delta;
@@ -3720,6 +3902,58 @@
         playTone(520, 0.045, "triangle", 0.03);
       });
     }
+    if ($("ch-board-layout-bar")) {
+      $("ch-board-layout-bar").querySelectorAll(".board-layout-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const nextLayout = btn.dataset.layout;
+          if (!["network", "timeline", "columns", "ring"].includes(nextLayout) || nextLayout === boardLayout) return;
+          boardLayout = nextLayout;
+          renderBoard();
+          playTone(540, 0.04);
+        });
+      });
+    }
+    if ($("ch-board-reset-pos")) {
+      $("ch-board-reset-pos").addEventListener("click", () => {
+        if (!activeItem) return;
+        saveBoardCustomPositions(activeItem.id, boardLayout, {});
+        syncBoardResetPosButton();
+        renderBoard();
+        playTone(460, 0.05, "triangle", 0.03);
+      });
+    }
+
+    function stepBoardSelection(delta) {
+      if (!filteredEntries.length) return;
+      let next = activeIndex + delta;
+      for (let i = 0; i < filteredEntries.length; i++) {
+        const candIdx = ((next % filteredEntries.length) + filteredEntries.length) % filteredEntries.length;
+        if (!isLocked(resolveEntry(filteredEntries[candIdx]))) {
+          activeIndex = candIdx;
+          focusBoardNode(filteredEntries[candIdx].id, true);
+          syncSelectedBoardNode();
+          playTone(460, 0.035, "sine", 0.025);
+          return;
+        }
+        next += delta;
+      }
+    }
+
+    function jumpBoardSelection(toEnd = false) {
+      if (!filteredEntries.length) return;
+      const start = toEnd ? filteredEntries.length - 1 : 0;
+      const step = toEnd ? -1 : 1;
+      for (let i = 0; i < filteredEntries.length; i++) {
+        const candIdx = start + i * step;
+        if (!isLocked(resolveEntry(filteredEntries[candIdx]))) {
+          activeIndex = candIdx;
+          focusBoardNode(filteredEntries[candIdx].id, true);
+          syncSelectedBoardNode();
+          playTone(460, 0.035, "sine", 0.025);
+          return;
+        }
+      }
+    }
     if ($("ch-board-canvas")) {
       const boardCanvasEl = $("ch-board-canvas");
       boardCanvasEl.addEventListener("wheel", (e) => {
@@ -3857,7 +4091,18 @@
       const quizOpen = $("ch-quiz-modal") && !$("ch-quiz-modal").classList.contains("hidden");
       const personOpen = $("ch-person-modal") && !$("ch-person-modal").classList.contains("hidden");
       const creditsOpen = $("ch-credits-modal") && !$("ch-credits-modal").classList.contains("hidden");
-      if (pickerOpen || shortcutsOpen || cmdOpen || compareOpen || quizOpen || personOpen || creditsOpen || !filteredEntries.length) return;
+      const aboutOpen = $("ch-about-modal") && !$("ch-about-modal").classList.contains("hidden");
+      const theaterOpen = $("ch-theater-modal") && !$("ch-theater-modal").classList.contains("hidden");
+      if (pickerOpen || shortcutsOpen || cmdOpen || compareOpen || quizOpen || personOpen || creditsOpen || aboutOpen || theaterOpen) return;
+
+      const modalEl = $("ch-modal");
+      const modalVisible = Boolean(modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing"));
+      if (modalVisible) {
+        if (e.key === "ArrowRight") { e.preventDefault(); stepModal(1); return; }
+        if (e.key === "ArrowLeft") { e.preventDefault(); stepModal(-1); return; }
+      }
+
+      if (!filteredEntries.length) return;
 
       const lowerKey = e.key.toLowerCase();
       if (viewMode === "board") {
@@ -3872,10 +4117,8 @@
         }
         if (lowerKey === "f") {
           e.preventDefault();
-          const modalEl = $("ch-modal");
-          const drawerOpen = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
           let targetIdx = hoveredBoardIdx;
-          if (targetIdx === null && drawerOpen && modalEntry) {
+          if (targetIdx === null && modalVisible && modalEntry) {
             const mi = filteredEntries.findIndex((x) => x.id === modalEntry.id);
             if (mi !== -1) targetIdx = mi;
           }
@@ -3886,6 +4129,20 @@
             toggleFocusBoardNode(raw.id);
           }
           return;
+        }
+        if (!modalVisible) {
+          if (e.key === "ArrowRight") { e.preventDefault(); stepBoardSelection(1); return; }
+          if (e.key === "ArrowLeft") { e.preventDefault(); stepBoardSelection(-1); return; }
+          if (e.key === "Home") { e.preventDefault(); jumpBoardSelection(false); return; }
+          if (e.key === "End") { e.preventDefault(); jumpBoardSelection(true); return; }
+          if (e.key === "Enter" && !e.defaultPrevented) {
+            const raw = filteredEntries[activeIndex];
+            if (raw && !isLocked(resolveEntry(raw))) {
+              e.preventDefault();
+              openModal(raw);
+            }
+            return;
+          }
         }
       }
 
@@ -3900,7 +4157,7 @@
           }
           return;
         }
-        if (viewMode === "carousel" && $("ch-modal").classList.contains("hidden")) {
+        if (viewMode === "carousel" && !modalVisible) {
           const raw = filteredEntries[activeIndex];
           if (raw && !isLocked(resolveEntry(raw))) {
             e.preventDefault();
@@ -3910,7 +4167,7 @@
         }
       }
 
-      if (!$("ch-modal").classList.contains("hidden") || viewMode !== "carousel") return;
+      if (modalVisible || viewMode !== "carousel") return;
       if (e.key === "ArrowRight") { e.preventDefault(); setActiveIndex(activeIndex + 1); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); setActiveIndex(activeIndex - 1); }
       else if (e.key === "Home") { e.preventDefault(); setActiveIndex(0); }

@@ -914,6 +914,48 @@ body.is-compact-hud .time-sep {
   filter: drop-shadow(0 0 5px var(--accent-red-glow));
 }
 
+.board-layout-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(12, 16, 26, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.board-layout-label {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  margin-right: 2px;
+}
+
+.board-layout-pill {
+  font-size: 0.68rem;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.board-layout-pill.active {
+  color: #ffffff;
+  background: rgba(0, 230, 118, 0.16);
+  border-color: var(--accent-primary);
+}
+
+.board-reset-pos-btn {
+  margin-left: auto;
+  font-size: 0.68rem;
+  padding: 5px 10px;
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+}
+
+.board-reset-pos-btn:hover {
+  background: rgba(245, 196, 81, 0.14);
+}
+
 .board-branch-bar {
   display: flex;
   align-items: center;
