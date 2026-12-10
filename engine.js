@@ -42,6 +42,7 @@
               </nav>
 
               <section class="hub-home hidden" id="ch-hub-home" aria-label="Show and Film Directory">
+                <section class="hub-about hidden" id="ch-hub-about" aria-label="About"></section>
                 <div class="hub-home-toolbar">
                   <div class="picker-title-group">
                     <span class="card-type-pill">${cfg.directoryPill || "DIRECTORY"}</span>
@@ -70,7 +71,6 @@
                 </div>
                 <div class="picker-spotlight hidden" id="ch-home-spotlight"></div>
                 <div class="picker-body" id="ch-home-body"></div>
-                <section class="hub-about hidden" id="ch-hub-about" aria-label="About"></section>
               </section>`
             : ""
         }
