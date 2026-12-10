@@ -3523,7 +3523,7 @@
         if (!isLocked(resolveEntry(filteredEntries[candIdx]))) {
           if (viewMode === "board") activeIndex = candIdx;
           else setActiveIndex(candIdx);
-          openModal(filteredEntries[candIdx]);
+          openModal(filteredEntries[candIdx], true);
           if (viewMode === "board") focusBoardNode(filteredEntries[candIdx].id, true);
           return;
         }
