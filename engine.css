@@ -3297,7 +3297,7 @@ body.board-fullscreen-open {
   width: 100%;
   max-width: 760px;
   transform-style: preserve-3d;
-  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 600ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 @media (min-width: 721px) {
