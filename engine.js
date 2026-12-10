@@ -114,6 +114,7 @@
             <p class="eyebrow" id="ch-eyebrow"></p>
             <h1 class="main-title" id="ch-title"></h1>
             <p class="subtitle" id="ch-subtitle"></p>
+            <div class="parent-series-wrap hidden" id="ch-parent-series-wrap" aria-label="Parent series or universe"></div>
           </div>
         </header>
 
@@ -325,7 +326,7 @@
               <div class="modal-title-row">
                 <div><h2 class="modal-title" id="ch-m-title"></h2><p class="modal-subtitle" id="ch-m-sub"></p></div>
                 <div class="variant-toggle hidden" id="ch-m-variants" role="group" aria-label="Era variant"></div>
-                <div class="card-badges"><span class="meta-badge" id="ch-m-sector"></span><span class="meta-badge" id="ch-m-status"></span></div>
+                <div class="card-badges"><span class="meta-badge inst-medium-badge hidden" id="ch-m-medium"></span><span class="meta-badge" id="ch-m-sector"></span><span class="meta-badge" id="ch-m-status"></span></div>
               </div>
               <p class="modal-briefing" id="ch-m-brief"></p>
               <div class="modal-grid">
@@ -348,6 +349,7 @@
                   <button class="util-btn" id="ch-m-next">NEXT &rarr;</button>
                 </div>
                 <div class="modal-nav-group">
+                  <button type="button" class="util-btn inst-modal-open-archive hidden" id="ch-m-open-archive">OPEN ARCHIVE &rarr;</button>
                   <button class="util-btn hidden" id="ch-m-lens" aria-pressed="false">&#9678; LENS (0)</button>
                   <button class="util-btn" id="ch-m-compare">COMPARE</button>
                   <button class="util-btn" id="ch-m-pin" aria-pressed="false">&#9733; PIN</button>
@@ -1215,7 +1217,7 @@
       const isWatched = getWatchlistSet().has(c.id);
       const tile = document.createElement("article");
       tile.className = `show-tile${activeItem && activeItem.id === c.id ? " is-current" : ""}`;
-      const medLabel = c.isExternal ? "FILM // STANDALONE" : c.medium === "film" ? "FILM" : c.medium === "tv" ? "TV SERIES" : "NEWS DESK";
+      const medLabel = c.isExternal ? "FILM // STANDALONE" : c.medium === "film" ? "FILM" : c.medium === "tv" ? "TV SERIES" : c.medium === "universe" ? "UNIVERSE" : "NEWS DESK";
       const cover = c.coverImage
         ? `<img src="${c.coverImage}" alt="${esc(c.title)}" loading="lazy" style="object-position:${c.coverPos || "center 18%"}" />`
         : `<div class="card-fallback-art"><span class="mono-label">${esc(c.badge || c.title)}</span></div>`;
@@ -1614,6 +1616,7 @@
       if ($("ch-open-trailer")) $("ch-open-trailer").classList.add("hidden");
       if ($("ch-btn-credits")) $("ch-btn-credits").classList.add("hidden");
       if ($("ch-share-show")) $("ch-share-show").classList.add("hidden");
+      if ($("ch-parent-series-wrap")) $("ch-parent-series-wrap").classList.add("hidden");
       if ($("ch-open-about")) $("ch-open-about").classList.remove("hidden");
       document.title = cfg.hubTitle || `${cfg.hubLogo || "CLOCK-HUB"} // ${cfg.hubTag || "DIRECTORY"}`;
       if (cfg.queryParam) {
@@ -2342,6 +2345,15 @@
       });
     }
 
+    function getInstallmentMediumLabel(medium) {
+      if (!medium) return "";
+      const m = String(medium).toLowerCase();
+      if (m === "film") return "FILM";
+      if (m === "tv") return "TV SERIES";
+      if (m === "special") return "SPECIAL";
+      return String(medium).toUpperCase();
+    }
+
     function renderInstallments() {
       const container = $("ch-episodes");
       if (!container || !activeItem) return;
@@ -2357,7 +2369,7 @@
       const currentBranch = branches.find((b, i) => getBranchId(b, i) === activeInstallmentBranch) || branches[0];
       const films = Array.isArray(currentBranch.films) ? currentBranch.films : [];
 
-      $("ch-counter").textContent = `${pad2(films.length)} FILMS`;
+      $("ch-counter").textContent = `${pad2(films.length)} ${activeItem.medium === "universe" ? "ENTRIES" : "FILMS"}`;
 
       const tabsHtml = branches.map((b, i) => {
         const bid = getBranchId(b, i);
@@ -2388,11 +2400,14 @@
 
       const listEl = container.querySelector("#ch-inst-list");
       const allEntries = getEntries(activeItem);
+      const showsMap = getAllShowsMap();
 
       films.forEach((film, i) => {
         const numLabel = film.number != null
           ? (typeof film.number === "number" ? `#${pad2(film.number)}` : String(film.number))
           : `#${pad2(i + 1)}`;
+        const mediumLabel = getInstallmentMediumLabel(film.medium);
+        const linkedShow = film.linkedItemId ? showsMap[film.linkedItemId] : null;
         const dossierIds = Array.isArray(film.dossiers) ? film.dossiers : [];
         const validChips = dossierIds
           .map((did) => allEntries.find((x) => x.id === did))
@@ -2404,6 +2419,10 @@
               .join("")}</div>`
           : "";
 
+        const archiveActionHtml = linkedShow
+          ? `<div class="inst-film-actions"><button type="button" class="util-btn inst-open-archive-btn" data-linked-item="${esc(film.linkedItemId)}">OPEN ARCHIVE &rarr;</button></div>`
+          : "";
+
         const coverSrc = film.image || film.coverImage || (validChips[0] && validChips[0].image) || "";
         const card = document.createElement("article");
         card.className = `ep-card inst-film-card${coverSrc ? " has-cover" : ""}`;
@@ -2413,6 +2432,7 @@
             <div class="ep-card-head">
               <div class="ep-card-meta">
                 <span class="card-type-pill">${esc(numLabel)}</span>
+                ${mediumLabel ? `<span class="meta-badge inst-medium-badge" data-medium="${esc(String(film.medium).toLowerCase())}">${esc(mediumLabel)}</span>` : ""}
                 ${film.year ? `<span class="meta-badge">${esc(film.year)}</span>` : ""}
                 ${film.runtime ? `<span class="meta-badge">${esc(film.runtime)}</span>` : ""}
               </div>
@@ -2420,11 +2440,12 @@
             <h3 class="ep-card-title">${esc(film.title || `Film ${i + 1}`)}</h3>
             ${film.summary ? `<p class="ep-card-summary">${esc(film.summary)}</p>` : ""}
             ${chipsHtml}
+            ${archiveActionHtml}
           </div>
         `;
 
         card.addEventListener("click", (e) => {
-          if (e.target.closest(".ep-dossier-chip")) return;
+          if (e.target.closest(".ep-dossier-chip") || e.target.closest(".inst-open-archive-btn")) return;
           openFilmModal(films, i, currentBranch.label || currentBranch.title || "FILM TIMELINE");
         });
 
@@ -2437,6 +2458,15 @@
             }
           });
         });
+
+        const openArchiveBtn = card.querySelector(".inst-open-archive-btn");
+        if (openArchiveBtn && linkedShow) {
+          openArchiveBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            loadItem(film.linkedItemId, false, true);
+            playTone(660, 0.05, "triangle", 0.04);
+          });
+        }
 
         listEl.appendChild(card);
       });
@@ -2457,7 +2487,7 @@
           if (epEl) epEl.setAttribute("aria-label", "Seasons and Episodes Guide");
           renderEpisodes();
         } else if (hasInstallments) {
-          if (epEl) epEl.setAttribute("aria-label", activeItem.installmentsLabel || "Films and Timelines Guide");
+          if (epEl) epEl.setAttribute("aria-label", activeItem.installmentsLabel || (activeItem.medium === "universe" ? "Watch Guide" : "Films and Timelines Guide"));
           renderInstallments();
         } else {
           renderWatchOrder();
@@ -2983,6 +3013,10 @@
       const isPinned = getPinnedSet().has(d.id);
       const mp = $("ch-m-pin");
       if (mp) { mp.setAttribute("aria-pressed", String(isPinned)); mp.textContent = isPinned ? "★ PINNED" : "★ PIN"; }
+      const mMed = $("ch-m-medium");
+      if (mMed) { mMed.classList.add("hidden"); mMed.textContent = ""; mMed.removeAttribute("data-medium"); }
+      const mOpenArch = $("ch-m-open-archive");
+      if (mOpenArch) { mOpenArch.classList.add("hidden"); mOpenArch.onclick = null; }
       const mv = $("ch-m-variants");
       if (mv) {
         if (raw.variants && raw.variants.length) {
@@ -3183,6 +3217,38 @@
       $("ch-m-sub").textContent = [numLabel, film.runtime].filter(Boolean).join(" • ");
       $("ch-m-sector").textContent = `${safeIdx + 1} OF ${films.length}`;
       $("ch-m-status").textContent = filmModalState.branchTitle;
+
+      const mMed = $("ch-m-medium");
+      const mediumLabel = getInstallmentMediumLabel(film.medium);
+      if (mMed) {
+        if (mediumLabel) {
+          mMed.textContent = mediumLabel;
+          mMed.dataset.medium = String(film.medium).toLowerCase();
+          mMed.classList.remove("hidden");
+        } else {
+          mMed.classList.add("hidden");
+          mMed.textContent = "";
+          mMed.removeAttribute("data-medium");
+        }
+      }
+
+      const showsMap = getAllShowsMap();
+      const linkedShow = film.linkedItemId ? showsMap[film.linkedItemId] : null;
+      const mOpenArch = $("ch-m-open-archive");
+      if (mOpenArch) {
+        if (linkedShow) {
+          mOpenArch.classList.remove("hidden");
+          mOpenArch.onclick = () => {
+            closeModal(true);
+            loadItem(film.linkedItemId, false, true);
+            playTone(660, 0.05, "triangle", 0.04);
+          };
+        } else {
+          mOpenArch.classList.add("hidden");
+          mOpenArch.onclick = null;
+        }
+      }
+
       $("ch-m-brief").textContent = film.summary || "";
       $("ch-m-ilabel").textContent = "RELEASE & RUNTIME";
       $("ch-m-ival").textContent = [film.year, film.runtime].filter(Boolean).join(" • ") || "FEATURE FILM";
@@ -3964,6 +4030,41 @@
       $("ch-subtitle").textContent = item.subtitle || "";
       $("ch-meter-label").textContent = item.meterLabel || "PROGRESSION";
 
+      const parentWrap = $("ch-parent-series-wrap");
+      if (parentWrap) {
+        parentWrap.innerHTML = "";
+        const rawParents = [];
+        if (item.parentSeriesId) rawParents.push(item.parentSeriesId);
+        if (Array.isArray(item.parentSeriesIds)) rawParents.push(...item.parentSeriesIds);
+        const seenParents = new Set();
+        const showsMap = getAllShowsMap();
+        const validParents = rawParents
+          .filter((pid) => {
+            if (!pid || seenParents.has(pid)) return false;
+            seenParents.add(pid);
+            return Boolean(showsMap[pid]);
+          })
+          .map((pid) => ({ id: pid, show: showsMap[pid] }));
+
+        if (validParents.length) {
+          parentWrap.classList.remove("hidden");
+          validParents.forEach(({ id, show }) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "util-btn parent-series-pill";
+            btn.dataset.parentId = id;
+            btn.textContent = `PART OF: ${show.title || id} →`;
+            btn.addEventListener("click", () => {
+              loadItem(id, false, true);
+              playTone(660, 0.05, "triangle", 0.04);
+            });
+            parentWrap.appendChild(btn);
+          });
+        } else {
+          parentWrap.classList.add("hidden");
+        }
+      }
+
       const ts = $("ch-theme-switcher"); ts.innerHTML = "";
       (item.themes || []).forEach((t) => {
         const btn = document.createElement("button"); btn.className = "util-btn"; btn.dataset.themeChoice = t.id; btn.textContent = t.label;
@@ -3993,7 +4094,7 @@
       if (epTab) {
         epTab.classList.toggle("hidden", !hasSeasons && !hasInstallments && !hasWatchOrder);
         if (hasSeasons) epTab.textContent = "EPISODES";
-        else if (hasInstallments) epTab.textContent = item.installmentsLabel || "FILMS & TIMELINES";
+        else if (hasInstallments) epTab.textContent = item.installmentsLabel || (item.medium === "universe" ? "WATCH GUIDE" : "FILMS & TIMELINES");
         else if (hasWatchOrder) epTab.textContent = item.watchOrderLabel || "WATCH ORDER";
       }
       if (!hasSeasons && !hasInstallments && !hasWatchOrder && viewMode === "episodes") setViewMode("carousel");
