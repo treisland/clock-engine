@@ -3920,8 +3920,12 @@
         legend.append(item);
       });
       const reset = document.createElement("button");
-      reset.className = "util-btn";
-      reset.textContent = "Reset card positions";
+      reset.type = "button";
+      reset.className = "util-btn board-reset-pos-btn";
+      reset.textContent = "RESET LAYOUT";
+      reset.title = "Reset custom dragged card positions";
+      const syncReset = () => reset.classList.toggle("hidden", !Object.values(positions).some(({ x, y }) => Math.abs(x) >= 1 || Math.abs(y) >= 1));
+      syncReset();
       reset.onclick = () => {
         saveBoardCustomPositions(activeItem.id, "watch-order", {});
         renderBoardWatch();
@@ -3993,7 +3997,10 @@
               window.removeEventListener("pointerup", end);
               window.removeEventListener("pointercancel", end);
               card.classList.remove("is-dragging");
-              if (dragged) saveBoardCustomPositions(activeItem.id, "watch-order", positions);
+              if (dragged) {
+                saveBoardCustomPositions(activeItem.id, "watch-order", positions);
+                syncReset();
+              }
             };
             window.addEventListener("pointermove", drag, { passive: false });
             window.addEventListener("pointerup", end);
