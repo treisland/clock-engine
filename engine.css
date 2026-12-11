@@ -1191,6 +1191,17 @@ body.board-fullscreen-open {
   overflow: hidden;
 }
 
+@media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
+  /* Slide the drawer without overriding either face's flip rotation. */
+  .modal-backdrop.is-side-drawer .modal-stage-wrap {
+    animation: boardDrawerIn 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .modal-backdrop.is-side-drawer.is-closing .modal-stage-wrap {
+    animation: boardDrawerOut 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+}
+
 @keyframes boardDrawerIn {
   from {
     transform: translateX(100%);
@@ -1323,13 +1334,11 @@ body.board-fullscreen-open {
     border-left: 1.5px solid var(--accent-primary);
     box-shadow: -18px 0 48px rgba(0, 0, 0, 0.78), 0 0 28px var(--accent-primary-glow);
     overflow-y: auto;
-    animation: boardDrawerIn 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .modal-backdrop.is-side-drawer.is-closing .modal-card,
   .modal-backdrop.is-side-drawer.is-closing .modal-card.is-portrait-modal {
     pointer-events: none;
-    animation: boardDrawerOut 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
   }
 
   .modal-backdrop.is-side-drawer .modal-card .modal-hero {
@@ -3600,7 +3609,6 @@ body.board-fullscreen-open {
 
   .modal-backdrop.is-side-drawer.is-closing .modal-card-back {
     pointer-events: none;
-    animation: boardDrawerOut 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
   }
 }
 
