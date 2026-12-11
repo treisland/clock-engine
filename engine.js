@@ -1705,6 +1705,8 @@
       openModal(target);
     }
 
+    let catalogItemAction;
+
     function buildShowTile(c) {
       const statusInfo = getCatalogStatusInfo(c);
       const trailer = getCatalogTrailer(c);
@@ -1749,6 +1751,9 @@
           playTone(680, 0.06, "triangle", 0.04);
         }
       };
+
+      const extraAction = catalogItemAction?.(c);
+      if (extraAction) tile.querySelector(".show-tile-actions").append(extraAction);
 
       const coverEl = tile.querySelector(".show-tile-cover");
       coverEl.addEventListener("click", () => activate());
@@ -6497,7 +6502,12 @@
       else closeModal(true);
     }
 
-    return { getCatalogSpoilerLevel, openArchive, refreshArchive };
+    function setCatalogItemAction(factory) {
+      catalogItemAction = factory;
+      renderDirectory();
+    }
+
+    return { getCatalogSpoilerLevel, openArchive, refreshArchive, setCatalogItemAction };
   }
 
   window.ClockHub = { init };
