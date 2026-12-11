@@ -3840,10 +3840,6 @@
       Array.from($("ch-track").children).forEach((c, i) => c.classList.toggle("is-active", i === activeIndex));
       Array.from($("ch-dots").children).forEach((d, i) => d.classList.toggle("active", i === activeIndex));
       $("ch-counter").textContent = `${pad2(activeIndex + 1)} / ${pad2(total)}`;
-      const activeEntry = filteredEntries[activeIndex];
-      if (activeEntry) {
-        try { const u = new URL(window.location.href); u.searchParams.set("card", activeEntry.id); window.history.replaceState(null, "", u.toString()); } catch {}
-      }
       centerActive(animate);
       if (animate) playTone(430, 0.035, "sine", 0.025);
     }
