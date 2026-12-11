@@ -1007,6 +1007,11 @@
         });
       });
 
+      (item.watchOrder || []).forEach((entry) => addLevel(entry.minSeason));
+      (item.installments || []).forEach((branch) => {
+        (branch.films || []).forEach((film) => addLevel(film.minSeason));
+      });
+
       return Array.from(levels).sort((a, b) => b - a).map((value, index) => ({
         value,
         label: index === 0
@@ -2953,6 +2958,7 @@
         const normMed = normalizeWoMedium(entry.medium);
         const medLabel = normMed === "series" ? "TV SERIES" : "FILM";
         const normPri = normalizeWoPriority(entry.priority);
+        const notesLocked = isLocked(entry);
         const priLabel =
           normPri === "essential"
             ? "ESSENTIAL"
@@ -2998,12 +3004,14 @@
             }
           </div>
           ${
-            entry.whyWatch
+            notesLocked && (entry.whyWatch || entry.connectsTo)
+              ? `<p class="ep-card-summary">Plot notes require ${spoilerRequirement(entry.minSeason)}.</p>`
+              : entry.whyWatch
               ? `<div class="wo-detail-block"><span class="wo-detail-label">WHY WATCH</span><p class="wo-detail-text">${esc(entry.whyWatch)}</p></div>`
               : ""
           }
           ${
-            entry.connectsTo
+            !notesLocked && entry.connectsTo
               ? `<div class="wo-detail-block"><span class="wo-detail-label">HOW IT CONNECTS</span><p class="wo-detail-text">${esc(entry.connectsTo)}</p></div>`
               : ""
           }
@@ -3050,6 +3058,11 @@
       if (m === "tv") return "TV SERIES";
       if (m === "special") return "SPECIAL";
       return String(medium).toUpperCase();
+    }
+
+    function getInstallmentSummary(film) {
+      if (!film.summary) return "";
+      return isLocked(film) ? `Plot notes require ${spoilerRequirement(film.minSeason)}.` : film.summary;
     }
 
     function renderInstallments() {
@@ -3136,7 +3149,7 @@
               </div>
             </div>
             <h3 class="ep-card-title">${esc(film.title || `Film ${i + 1}`)}</h3>
-            ${film.summary ? `<p class="ep-card-summary">${esc(film.summary)}</p>` : ""}
+            ${film.summary ? `<p class="ep-card-summary">${esc(getInstallmentSummary(film))}</p>` : ""}
             ${chipsHtml}
             ${archiveActionHtml}
           </div>
@@ -3290,7 +3303,7 @@
           <article class="timeline-card" tabindex="0">
             <div class="timeline-thumb"><div class="card-fallback-art" aria-hidden="true"><div class="fallback-emblem">${svg}</div></div>${imgHtml}</div>
             <div class="timeline-info">
-              <span class="timeline-date-tag">${d.timelineDate} // ${d.categoryLabel}</span>
+              <span class="timeline-date-tag">${locked ? "SPOILER LOCKED" : [d.timelineDate || getSector(d), d.categoryLabel].filter(Boolean).map(esc).join(" // ")}</span>
               <h3 class="card-title">${locked ? "[REDACTED SPOILER]" : d.title}</h3>
               <p class="card-subtitle">${locked ? `Requires ${spoilerRequirement(d.minSeason)}` : d.subtitle}</p>
               <p class="card-summary">${locked ? "Adjust Spoiler Guard above to view." : d.summary}</p>
@@ -4259,7 +4272,7 @@
         }
       }
 
-      $("ch-m-brief").textContent = film.summary || "";
+      $("ch-m-brief").textContent = getInstallmentSummary(film);
       $("ch-m-ilabel").textContent = "RELEASE & RUNTIME";
       $("ch-m-ival").textContent = [film.year, film.runtime].filter(Boolean).join(" • ") || "FEATURE FILM";
 
