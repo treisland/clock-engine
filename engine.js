@@ -112,7 +112,7 @@
           </div>
           <div class="title-lockup">
             <p class="eyebrow" id="ch-eyebrow"></p>
-            <h1 class="main-title" id="ch-title"></h1>
+            <h1 class="main-title" id="ch-title" tabindex="-1"></h1>
             <p class="subtitle" id="ch-subtitle"></p>
             <div class="parent-series-wrap hidden" id="ch-parent-series-wrap" aria-label="Parent series or universe"></div>
           </div>
@@ -493,6 +493,12 @@
         </div>
       </div>
       <div class="hud-toast" id="ch-toast" role="status" aria-live="polite"></div>
+      ${typeof cfg.dataSource?.fetchShow === "function" ? `
+        <div id="ch-archive-announcement" class="sr-only" role="status"></div>
+        <div id="ch-archive-status" class="archive-status" hidden>
+          <span id="ch-archive-status-text" aria-hidden="true"></span>
+          <button id="ch-archive-retry" class="util-btn" type="button" hidden>Try again</button>
+        </div>` : ""}
       <button type="button" class="back-to-top-btn" id="ch-back-to-top" aria-label="Back to top">&#8593; TOP</button>
     `;
   }
@@ -525,6 +531,12 @@
 
     const prefix = cfg.storagePrefix || "clockhub";
     const $ = (id) => document.getElementById(id);
+    const canFetchShow = typeof cfg.dataSource?.fetchShow === "function";
+    const loadedItems = cfg.items || {};
+    const indexedItems = cfg.itemIndex || {};
+    const pendingItems = new Map();
+    let archiveRequest = 0;
+    let archivePending = false;
     const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let toastTimer = null;
 
@@ -650,11 +662,11 @@
       };
     }
 
-    function resolveEntry(d) {
+    function resolveEntry(d, level = gateValue, variants = selectedVariants) {
       if (!d || !d.variants || !d.variants.length) return d;
-      const selection = d.variants.find((variant) => variant.id === selectedVariants[d.id]);
+      const selection = d.variants.find((variant) => variant.id === variants?.[d.id]);
       const v = selection
-        || d.variants.find((variant) => !isLocked({ ...d, ...variant }))
+        || d.variants.find((variant) => !isLocked({ ...d, ...variant }, level))
         || d.variants[0];
       return { ...d, ...v, id: d.id, _variantId: v.id };
     }
@@ -754,9 +766,23 @@
       const icons = (activeItem && activeItem.icons) || {};
       return icons[key] || icons[Object.keys(icons)[0]] || "";
     }
-    function isLocked(entry) {
-      if (cfg.gateMode === "spoiler") return ((entry && entry.minSeason) || 1) > gateValue;
+    function isLocked(entry, level = gateValue) {
+      if (cfg.gateMode === "spoiler") return ((entry && entry.minSeason) || 1) > level;
       return false;
+    }
+
+    function getIndexedItem(id) {
+      if (Object.hasOwn(loadedItems, id)) return loadedItems[id];
+      if (Object.hasOwn(indexedItems, id)) return indexedItems[id];
+      return null;
+    }
+
+    function getSearchEntries(item) {
+      if (!canFetchShow || item.id === activeItem?.id) {
+        return getEntries(item).map(entry => resolveEntry(entry)).filter(entry => !isLocked(entry));
+      }
+      const level = getCatalogSpoilerLevel(item.id);
+      return getEntries(item).map(entry => resolveEntry(entry, level, null)).filter(entry => !isLocked(entry, level));
     }
 
     function formatLiveCountdown(iso) {
@@ -1108,7 +1134,7 @@
 
     function getCatalogSpoilerLevel(id) {
       if (cfg.gateMode !== "spoiler") return Infinity;
-      const item = cfg.items[id];
+      const item = getIndexedItem(id);
       if (!item) return 1;
       const limit = item.seasons?.length && getSyncSpoiler() ? getWatchedSpoilerLevel(item) : manualSpoilerValue;
       return getSpoilerOptions(item).find(option => option.value <= limit)?.value || 1;
@@ -1236,9 +1262,9 @@
     const FOLLOW_STORAGE_KEY = "lore-clock:following";
 
     function getAllShowsMap() {
-      const map = {};
-      if (cfg.items && typeof cfg.items === "object") {
-        Object.entries(cfg.items).forEach(([k, v]) => {
+      const map = Object.create(null);
+      for (const source of [indexedItems, loadedItems]) {
+        Object.entries(source).forEach(([k, v]) => {
           if (v) map[v.id || k] = v;
         });
       }
@@ -1345,12 +1371,13 @@
           if (lensDossier) {
             openShowAndDossier(lensShow, lensDossier, lensVariant);
           } else if (lensSeason) {
-            loadItem(lensShow, false, lensShow !== activeItem?.id);
-            if (selectEpisodeSeason(Number(lensSeason)) && lensEpisode) {
-              const episode = $("ch-episodes").querySelector(`[data-episode-number="${CSS.escape(lensEpisode)}"]`);
-              episode?.scrollIntoView({ block: "nearest" });
-              episode?.focus({ preventScroll: true });
-            }
+            loadItem(lensShow, false, lensShow !== activeItem?.id, () => {
+              if (selectEpisodeSeason(Number(lensSeason)) && lensEpisode) {
+                const episode = $("ch-episodes").querySelector(`[data-episode-number="${CSS.escape(lensEpisode)}"]`);
+                episode?.scrollIntoView({ block: "nearest" });
+                episode?.focus({ preventScroll: true });
+              }
+            });
           }
         };
       });
@@ -1616,7 +1643,7 @@
     }
 
     function getCatalogStatusInfo(c) {
-      const item = (cfg.items || {})[c.id];
+      const item = getIndexedItem(c.id);
       const now = Date.now();
       if (item && item.mode !== "archive") {
         const preset = (item.presets || {})[item.defaultPreset] || Object.values(item.presets || {})[0];
@@ -1645,12 +1672,15 @@
     }
 
     function getCatalogTrailer(c) {
-      const item = (cfg.items || {})[c.id];
+      const item = getIndexedItem(c.id);
       return c.trailerUrl || c.trailerId || (item && (item.trailerUrl || item.trailerId)) || null;
     }
 
     function openShowAndDossier(showId, cardId, variantId) {
-      loadItem(showId, false, hubHomeActive);
+      return loadItem(showId, false, hubHomeActive, () => showDossierAfterLoad(cardId, variantId));
+    }
+
+    function showDossierAfterLoad(cardId, variantId) {
       if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
       const target = getEntries(activeItem).find((x) => x.id === cardId);
       if (!target) return;
@@ -1856,12 +1886,10 @@
       let dossierMatches = [];
       let peopleMatches = [];
       if (q) {
-        Object.entries(cfg.items || {}).forEach(([showId, item]) => {
+        Object.entries(canFetchShow ? getAllShowsMap() : loadedItems).forEach(([showId, item]) => {
           const catEntry = (cfg.catalog || []).find((c) => c.id === showId);
           if (pickerMedium !== "all" && catEntry && catEntry.medium !== pickerMedium) return;
-          getEntries(item).forEach((raw) => {
-            const d = resolveEntry(raw);
-            if (isLocked(d)) return;
+          getSearchEntries(item).forEach((d) => {
             const hay = [d.title, d.subtitle, d.summary, getSector(d), d.categoryLabel]
               .filter(Boolean)
               .join(" ")
@@ -2141,10 +2169,9 @@
       } else if (useSwimlanes) {
         if (isHubHomeBody) {
           const recents = getRecentDossiers().filter((r) => {
-            const item = (cfg.items || {})[r.showId];
+            const item = getIndexedItem(r.showId);
             if (!item) return false;
-            const entry = getEntries(item).find((x) => x.id === r.cardId);
-            return entry && !isLocked(resolveEntry(entry));
+            return getSearchEntries(item).some((entry) => entry.id === r.cardId);
           }).slice(0, 4);
 
           if (recents.length) {
@@ -2359,8 +2386,9 @@
     }
 
     let hubHomeActive = false;
-    function enterHubHome(pushHistory = true) {
+    function enterHubHome(pushHistory = true, preserveRoute = false) {
       if (cfg.showHubBar === false) return;
+      cancelArchiveRequest();
       closeModal(true);
       if (boardFullscreen) setBoardFullscreen(false);
       hubHomeActive = true;
@@ -2376,7 +2404,7 @@
       if ($("ch-parent-series-wrap")) $("ch-parent-series-wrap").classList.add("hidden");
       if ($("ch-open-about")) $("ch-open-about").classList.remove("hidden");
       document.title = cfg.hubTitle || `${cfg.hubLogo || "CLOCK-HUB"} // ${cfg.hubTag || "DIRECTORY"}`;
-      if (cfg.queryParam) {
+      if (cfg.queryParam && !preserveRoute) {
         try {
           const u = new URL(window.location.href);
           u.searchParams.delete(cfg.queryParam);
@@ -2502,7 +2530,10 @@
       if ($("ch-open-about")) $("ch-open-about").addEventListener("click", openAbout);
       if ($("ch-hub-home-btn")) {
         $("ch-hub-home-btn").addEventListener("click", () => {
-          if (!hubHomeActive) { enterHubHome(true); playTone(520, 0.05, "triangle", 0.04); }
+          if (!hubHomeActive || (canFetchShow && !$("ch-archive-status").hidden)) {
+            enterHubHome(true);
+            playTone(520, 0.05, "triangle", 0.04);
+          }
         });
       }
       if ($("ch-hub-back-btn")) {
@@ -4238,7 +4269,7 @@
       svgEl.innerHTML = "";
       hoveredBoardIdx = null;
 
-      const entries = filteredEntries.map(resolveEntry);
+      const entries = filteredEntries.map(entry => resolveEntry(entry));
       const neighbors = new Set(boardNeighbors || []);
       const byId = new Map(entries.map(entry => [entry.id, entry]));
       if (boardNeighbors) entries.filter(entry => !isLocked(entry)).forEach(entry => {
@@ -5393,7 +5424,7 @@
       const modal = $("ch-quiz-modal");
       const body = $("ch-quiz-body");
       if (!modal || !body) return;
-      const pool = getEntries(activeItem).map(resolveEntry).filter((d) => !isLocked(d) && (d.summary || d.intelValue));
+      const pool = getEntries(activeItem).map(entry => resolveEntry(entry)).filter((d) => !isLocked(d) && (d.summary || d.intelValue));
       if (pool.length < 2) {
         body.innerHTML = `<p class="mono-label">NEED AT LEAST 2 UNLOCKED DOSSIERS TO GENERATE QUIZ.</p>`;
         modal.classList.remove("hidden");
@@ -5536,10 +5567,8 @@
         }
       });
 
-      Object.entries(cfg.items || {}).forEach(([showId, item]) => {
-        getEntries(item).forEach((raw) => {
-          const d = resolveEntry(raw);
-          if (isLocked(d)) return;
+      Object.entries(canFetchShow ? getAllShowsMap() : loadedItems).forEach(([showId, item]) => {
+        getSearchEntries(item).forEach((d) => {
           const hay = `${d.title} ${d.subtitle || ""} ${d.categoryLabel || ""} ${item.title}`.toLowerCase();
           if (!q || hay.includes(q)) {
             out.push({
@@ -5845,13 +5874,15 @@
       return true;
     }
 
-    document.addEventListener("clockhub:open-season", (event) => {
-      const season = Number(event.detail?.season);
+    function openArchiveSeason(season) {
       if (!selectEpisodeSeason(season)) return;
       const url = new URL(location.href);
       url.searchParams.set("season", String(season));
       history.replaceState(history.state, "", url);
       $("ch-episodes").querySelector(".ep-season-tab.active")?.focus({ preventScroll: true });
+    }
+    document.addEventListener("clockhub:open-season", (event) => {
+      if (!archivePending) openArchiveSeason(Number(event.detail?.season));
     });
 
     $("ch-view-carousel").addEventListener("click", () => setViewMode("carousel"));
@@ -6150,11 +6181,75 @@
     resizeCanvas(); initParticles(); animateCanvas();
     window.addEventListener("resize", () => { resizeCanvas(); initParticles(); });
 
-    function loadItem(itemId, preserveCardParam = false, pushHistory = false) {
+    function cancelArchiveRequest() {
+      archiveRequest += 1;
+      archivePending = false;
+      if (canFetchShow) setArchiveStatus("");
+    }
+
+    function setArchiveStatus(message, retry) {
+      const status = $("ch-archive-status");
+      const button = $("ch-archive-retry");
+      status.hidden = !message;
+      $("ch-archive-status-text").textContent = message;
+      $("ch-archive-announcement").textContent = message;
+      button.hidden = !retry;
+      button.onclick = retry || null;
+    }
+
+    function fetchArchive(itemId) {
+      if (pendingItems.has(itemId)) return pendingItems.get(itemId);
+      const request = Promise.resolve()
+        .then(() => cfg.dataSource.fetchShow(itemId))
+        .then(item => {
+          if (item?.id !== itemId || !Array.isArray(item.categories)) return null;
+          Object.defineProperty(loadedItems, itemId, { value: item, writable: true, enumerable: true, configurable: true });
+          return item;
+        })
+        .catch(() => null)
+        .finally(() => pendingItems.delete(itemId));
+      pendingItems.set(itemId, request);
+      return request;
+    }
+
+    function loadItem(itemId, preserveCardParam = false, pushHistory = false, afterLoad) {
+      cancelArchiveRequest();
+      const item = Object.hasOwn(loadedItems, itemId) ? loadedItems[itemId] : null;
+      const activate = (loadedItem, focusTitle = false) => {
+        if (!loadedItem) return false;
+        activateItem(loadedItem, preserveCardParam, pushHistory);
+        if (focusTitle) $("ch-title").focus({ preventScroll: true });
+        afterLoad?.();
+        return true;
+      };
+      if (item) return activate(item);
+      if (!canFetchShow) return activate(loadedItems[cfg.defaultItem] || Object.values(loadedItems)[0]);
+
+      const request = archiveRequest;
+      const title = getIndexedItem(itemId)?.title || (cfg.catalog || []).find(entry => entry.id === itemId)?.title;
+      archivePending = true;
+      setArchiveStatus(title ? `Loading ${title}…` : "Loading archive…");
+      return fetchArchive(itemId).then(loadedItem => {
+        if (request !== archiveRequest) return false;
+        archivePending = false;
+        if (!loadedItem) {
+          setArchiveStatus(title ? `Could not load ${title}.` : "Could not load this archive.",
+            () => loadItem(itemId, preserveCardParam, pushHistory, afterLoad));
+          return false;
+        }
+        setArchiveStatus("");
+        return activate(loadedItem, true);
+      });
+    }
+
+    function openArchive(itemId, { season, replaceHistory = false } = {}) {
+      return loadItem(itemId, false, !replaceHistory, season ? () => openArchiveSeason(Number(season)) : undefined);
+    }
+
+    function activateItem(item, preserveCardParam, pushHistory) {
       if (hubHomeActive) syncViewMode("carousel");
       exitHubHome();
       closeModal(true);
-      const item = cfg.items[itemId] || cfg.items[cfg.defaultItem] || Object.values(cfg.items)[0];
       activeItem = item;
       localStorage.setItem(`${prefix}_active`, item.id);
       if (cfg.queryParam) {
@@ -6314,17 +6409,24 @@
       }
     }
 
+    function loadArchiveRoute(itemId, params) {
+      const cardId = params.get("card");
+      return loadItem(itemId, Boolean(cardId), false, () => {
+        if (!cardId) openViewingRoute(params);
+        openCardFromUrl(cardId);
+      });
+    }
+
     window.addEventListener("popstate", () => {
       if (cfg.showHubBar === false) return;
       const p = new URLSearchParams(window.location.search);
       const showParam = cfg.queryParam ? p.get(cfg.queryParam) : null;
-      const cardParam = p.get("card");
       if (!showParam && cfg.hubHome !== false) {
         enterHubHome(false);
       } else if (showParam) {
-        loadItem(showParam, Boolean(cardParam), false);
-        if (!cardParam && (p.get('season') || p.get('view') === 'episodes')) openViewingRoute(p);
-        openCardFromUrl(cardParam);
+        loadArchiveRoute(showParam, p);
+      } else {
+        cancelArchiveRequest();
       }
     });
 
@@ -6354,16 +6456,16 @@
 
     const params = new URLSearchParams(window.location.search);
     const paramShow = cfg.queryParam ? params.get(cfg.queryParam) : null;
-    const initialCard = params.get("card");
     if (cfg.showHubBar !== false && cfg.hubHome !== false && !paramShow) {
       enterHubHome(false);
     } else {
       const initial = paramShow || localStorage.getItem(`${prefix}_active`) || cfg.defaultItem;
-      loadItem(initial, Boolean(initialCard), false);
-      if (!initialCard) openViewingRoute(params);
-      openCardFromUrl(initialCard);
+      if (canFetchShow && cfg.hubHome !== false && !Object.hasOwn(loadedItems, initial)) {
+        enterHubHome(false, true);
+      }
+      loadArchiveRoute(initial, params);
     }
-    return { getCatalogSpoilerLevel };
+    return { getCatalogSpoilerLevel, openArchive };
   }
 
   window.ClockHub = { init };
