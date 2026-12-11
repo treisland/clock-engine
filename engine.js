@@ -4875,9 +4875,7 @@
         window.addEventListener("pointercancel", onPanUp);
       });
     }
-    function setViewMode(mode) {
-      if (mode !== "board" && boardFullscreen) setBoardFullscreen(false);
-      closeModal(true);
+    function syncViewMode(mode) {
       viewMode = mode;
       $("ch-view-carousel").classList.toggle("active", mode === "carousel");
       $("ch-view-timeline").classList.toggle("active", mode === "timeline");
@@ -4888,6 +4886,12 @@
         autoplayTimer = null;
         $("ch-btn-autoplay").setAttribute("aria-pressed", "false");
       }
+    }
+
+    function setViewMode(mode) {
+      if (mode !== "board" && boardFullscreen) setBoardFullscreen(false);
+      closeModal(true);
+      syncViewMode(mode);
       renderCurrentView();
     }
 
@@ -5181,6 +5185,7 @@
     window.addEventListener("resize", () => { resizeCanvas(); initParticles(); });
 
     function loadItem(itemId, preserveCardParam = false, pushHistory = false) {
+      if (hubHomeActive) syncViewMode("carousel");
       exitHubHome();
       closeModal(true);
       window.scrollTo(0, 0);
@@ -5309,7 +5314,7 @@
         else if (hasInstallments) epTab.textContent = item.installmentsLabel || (item.medium === "universe" ? "WATCH GUIDE" : "FILMS & TIMELINES");
         else if (hasWatchOrder) epTab.textContent = item.watchOrderLabel || "WATCH ORDER";
       }
-      if (!hasSeasons && !hasInstallments && !hasWatchOrder && viewMode === "episodes") setViewMode("carousel");
+      if (!hasSeasons && !hasInstallments && !hasWatchOrder && viewMode === "episodes") syncViewMode("carousel");
       if (hasSeasons && getSyncSpoiler()) syncSpoilerFromWatched();
 
       currentCategory = "all"; currentSector = "all"; searchQuery = ""; pinnedOnly = false;
