@@ -988,7 +988,7 @@
     }
 
     function spoilerRequirement(level) {
-      return `${usesSeasonSpoilers(activeItem) ? "Season" : "Level"} ${level}+`;
+      return activeItem?.spoilerLabels?.[level] || `${usesSeasonSpoilers(activeItem) ? "Season" : "Level"} ${level}+`;
     }
 
     function getSpoilerOptions(item) {
@@ -998,7 +998,10 @@
         if (Number.isInteger(value) && value > 0) levels.add(value);
       };
       if (seasonal) {
-        (item.seasons || []).forEach((season) => addLevel(season.season || season.number || 1));
+        (item.seasons || []).forEach((season) => {
+          addLevel(season.season || season.number || 1);
+          (season.episodes || []).forEach((episode) => addLevel(episode.minSeason));
+        });
       }
       getEntries(item).forEach((entry) => {
         [entry, ...(entry.variants || [])].forEach((version) => {
@@ -1007,9 +1010,14 @@
         });
       });
 
+      (item.watchOrder || []).forEach((entry) => addLevel(entry.minSeason));
+      (item.installments || []).forEach((branch) => {
+        (branch.films || []).forEach((film) => addLevel(film.minSeason));
+      });
+
       return Array.from(levels).sort((a, b) => b - a).map((value, index) => ({
         value,
-        label: index === 0
+        label: item.spoilerLabels?.[value] ? `SPOILER GUARD: ${item.spoilerLabels[value]}` : index === 0
           ? `SPOILERS: ALL ${seasonal ? "SEASONS" : "LEVELS"}`
           : `SPOILER GUARD: THRU ${seasonal ? "S" : "LEVEL "}${value}`,
       }));
@@ -1047,7 +1055,7 @@
         (sObj.episodes || []).forEach((ep, i) => {
           const epNum = ep.episode || ep.number || (i + 1);
           const code = ep.code || `S${pad2(sNum)}E${pad2(epNum)}`;
-          if (watched.has(code) && sNum > maxSeason) maxSeason = sNum;
+          if (watched.has(code)) maxSeason = Math.max(maxSeason, sNum, ep.minSeason || 1);
         });
       });
       setSpoilerLevel(maxSeason);
@@ -2731,7 +2739,6 @@
         return watchedSet.has(code);
       }).length;
       const pct = episodes.length ? Math.round((watchedInSeason / episodes.length) * 100) : 0;
-      const isSeasonSpoiled = cfg.gateMode === "spoiler" && sNum > gateValue;
 
       $("ch-counter").textContent = `${pad2(episodes.length)} EPISODES`;
 
@@ -2740,7 +2747,9 @@
         return `<button type="button" class="util-btn ep-season-tab${num === sNum ? " active" : ""}" data-season="${num}">S${num}</button>`;
       }).join("");
 
+      const viewingGuide = activeItem.viewingGuide || [];
       container.innerHTML = `
+        ${viewingGuide.length ? `<details class="ep-card"><summary>WATCH ORDER &amp; EDITION NOTES</summary><ol>${viewingGuide.map(({ title, note }) => `<li><strong>${esc(title)}</strong> — ${esc(note)}</li>`).join("")}</ol></details>` : ""}
         <div class="ep-toolbar">
           <div class="view-toggle ep-season-tabs" role="tablist" aria-label="Seasons">${tabsHtml}</div>
           <div class="ep-progress-wrap">
@@ -2784,12 +2793,13 @@
         const airTs = airDate ? new Date(airDate).getTime() : NaN;
         const isFuture = Number.isFinite(airTs) && airTs > now;
         const summaryText = ep.summary || ep.synopsis || "";
+        const isEpisodeSpoiled = isLocked({ minSeason: Math.max(sNum, ep.minSeason || 1) });
         const dossierIds = Array.isArray(ep.dossiers) ? ep.dossiers : [];
 
         const card = document.createElement("article");
-        card.className = `ep-card${isWatched ? " is-watched" : ""}${isSeasonSpoiled ? " is-spoiled" : ""}`;
+        card.className = `ep-card${isWatched ? " is-watched" : ""}${isEpisodeSpoiled ? " is-spoiled" : ""}`;
 
-        const chipsHtml = !isSeasonSpoiled && dossierIds.length
+        const chipsHtml = !isEpisodeSpoiled && dossierIds.length
           ? `<div class="ep-dossiers">${dossierIds.map((did) => {
               const target = allEntries.find((x) => x.id === did);
               if (!target || isLocked(resolveEntry(target))) return "";
@@ -2806,8 +2816,8 @@
             </div>
             <button type="button" class="util-btn ep-watch-btn${isWatched ? " active" : ""}" aria-pressed="${isWatched}">${isWatched ? "&#10003; WATCHED" : "MARK WATCHED"}</button>
           </div>
-          <h3 class="ep-card-title">${isSeasonSpoiled ? "[REDACTED — SPOILER GUARD]" : esc(ep.title || `Episode ${epNum}`)}</h3>
-          <p class="ep-card-summary">${isSeasonSpoiled ? "[REDACTED — SPOILER GUARD]" : esc(summaryText)}</p>
+          <h3 class="ep-card-title">${isEpisodeSpoiled ? "[REDACTED — SPOILER GUARD]" : esc(ep.title || `Episode ${epNum}`)}</h3>
+          <p class="ep-card-summary">${isEpisodeSpoiled ? "[REDACTED — SPOILER GUARD]" : esc(summaryText)}</p>
           ${chipsHtml}
         `;
 
@@ -2953,6 +2963,7 @@
         const normMed = normalizeWoMedium(entry.medium);
         const medLabel = normMed === "series" ? "TV SERIES" : "FILM";
         const normPri = normalizeWoPriority(entry.priority);
+        const notesLocked = isLocked(entry);
         const priLabel =
           normPri === "essential"
             ? "ESSENTIAL"
@@ -2998,12 +3009,14 @@
             }
           </div>
           ${
-            entry.whyWatch
+            notesLocked && (entry.whyWatch || entry.connectsTo)
+              ? `<p class="ep-card-summary">Plot notes require ${spoilerRequirement(entry.minSeason)}.</p>`
+              : entry.whyWatch
               ? `<div class="wo-detail-block"><span class="wo-detail-label">WHY WATCH</span><p class="wo-detail-text">${esc(entry.whyWatch)}</p></div>`
               : ""
           }
           ${
-            entry.connectsTo
+            !notesLocked && entry.connectsTo
               ? `<div class="wo-detail-block"><span class="wo-detail-label">HOW IT CONNECTS</span><p class="wo-detail-text">${esc(entry.connectsTo)}</p></div>`
               : ""
           }
@@ -3052,6 +3065,17 @@
       return String(medium).toUpperCase();
     }
 
+    function getInstallmentCover(film, dossiers) {
+      const linkedCover = film.linkedItemId && getAllShowsMap()[film.linkedItemId]?.coverImage;
+      const dossierCover = activeItem?.installmentDossierCovers === false ? "" : dossiers[0]?.image;
+      return film.image || film.coverImage || linkedCover || dossierCover || "";
+    }
+
+    function getInstallmentSummary(film) {
+      if (!film.summary) return "";
+      return isLocked(film) ? `Plot notes require ${spoilerRequirement(film.minSeason)}.` : film.summary;
+    }
+
     function renderInstallments() {
       const container = $("ch-episodes");
       if (!container || !activeItem) return;
@@ -3075,6 +3099,8 @@
         return `<button type="button" class="util-btn ep-season-tab inst-branch-tab${isActive ? " active" : ""}" data-branch="${esc(bid)}">${esc(b.label || b.title || bid)}</button>`;
       }).join("");
 
+      const searchable = activeItem.searchableInstallments && films.length > 0;
+      const kinds = [...new Set(films.map((film) => film.medium).filter(Boolean))];
       const summaryHtml = currentBranch.summary
         ? `<div class="inst-branch-summary"><span class="mono-label inst-summary-label">CONTINUITY OVERVIEW</span><p class="inst-summary-text">${esc(currentBranch.summary)}</p></div>`
         : "";
@@ -3085,7 +3111,15 @@
           <span class="mono-label inst-count-label">${films.length} INSTALLMENT${films.length === 1 ? "" : "S"}</span>
         </div>
         ${summaryHtml}
+        ${searchable ? `<div class="ep-toolbar inst-search-toolbar">
+          <input type="search" class="search-input" aria-label="Search watch guide" placeholder="Search titles or years" id="ch-inst-search">
+          <select class="hud-select" aria-label="Watch guide media" id="ch-inst-kind">
+            <option value="">ALL MEDIA</option>
+            ${kinds.map((kind) => `<option value="${esc(kind)}">${esc(getInstallmentMediumLabel(kind))}</option>`).join("")}
+          </select>
+        </div>` : ""}
         <div class="ep-list inst-film-list" id="ch-inst-list"></div>
+        ${searchable ? '<p class="mono-label hidden" id="ch-inst-empty">NO MATCHING TITLES</p>' : ""}
       `;
 
       container.querySelectorAll(".inst-branch-tab").forEach((btn) => {
@@ -3101,8 +3135,9 @@
       const showsMap = getAllShowsMap();
 
       films.forEach((film, i) => {
-        const numLabel = film.number != null
-          ? (typeof film.number === "number" ? `#${pad2(film.number)}` : String(film.number))
+        const position = film.position ?? film.number;
+        const numLabel = position != null
+          ? (typeof position === "number" ? `#${pad2(position)}` : String(position))
           : `#${pad2(i + 1)}`;
         const mediumLabel = getInstallmentMediumLabel(film.medium);
         const linkedShow = film.linkedItemId ? showsMap[film.linkedItemId] : null;
@@ -3121,7 +3156,7 @@
           ? `<div class="inst-film-actions"><button type="button" class="util-btn inst-open-archive-btn" data-linked-item="${esc(film.linkedItemId)}">OPEN ARCHIVE &rarr;</button></div>`
           : "";
 
-        const coverSrc = film.image || film.coverImage || (validChips[0] && validChips[0].image) || "";
+        const coverSrc = getInstallmentCover(film, validChips);
         const card = document.createElement("article");
         card.className = `ep-card inst-film-card${coverSrc ? " has-cover" : ""}`;
         card.innerHTML = `
@@ -3131,12 +3166,13 @@
               <div class="ep-card-meta">
                 <span class="card-type-pill">${esc(numLabel)}</span>
                 ${mediumLabel ? `<span class="meta-badge inst-medium-badge" data-medium="${esc(String(film.medium).toLowerCase())}">${esc(mediumLabel)}</span>` : ""}
-                ${film.year ? `<span class="meta-badge">${esc(film.year)}</span>` : ""}
+                ${film.continuity ? `<span class="meta-badge">${esc(film.continuity)}</span>` : ""}
+                ${film.releaseDate || film.year ? `<span class="meta-badge">${esc(film.releaseDate || film.year)}</span>` : ""}
                 ${film.runtime ? `<span class="meta-badge">${esc(film.runtime)}</span>` : ""}
               </div>
             </div>
             <h3 class="ep-card-title">${esc(film.title || `Film ${i + 1}`)}</h3>
-            ${film.summary ? `<p class="ep-card-summary">${esc(film.summary)}</p>` : ""}
+            ${film.summary ? `<p class="ep-card-summary">${esc(getInstallmentSummary(film))}</p>` : ""}
             ${chipsHtml}
             ${archiveActionHtml}
           </div>
@@ -3168,6 +3204,29 @@
 
         listEl.appendChild(card);
       });
+
+      if (searchable) {
+        const search = container.querySelector("#ch-inst-search");
+        const kind = container.querySelector("#ch-inst-kind");
+        const count = container.querySelector(".inst-count-label");
+        const empty = container.querySelector("#ch-inst-empty");
+        const cards = Array.from(listEl.children);
+        const filterTitles = () => {
+          const query = search.value.trim().toLowerCase();
+          let matches = 0;
+          films.forEach((film, index) => {
+            const text = [film.title, film.year].filter(Boolean).join(" ").toLowerCase();
+            const match = (!kind.value || kind.value === film.medium) && text.includes(query);
+            cards[index].classList.toggle("hidden", !match);
+            if (match) matches++;
+          });
+          count.textContent = `${matches} OF ${films.length} INSTALLMENTS`;
+          empty.classList.toggle("hidden", matches > 0);
+          $("ch-counter").textContent = `${pad2(matches)} ENTRIES`;
+        };
+        search.addEventListener("input", filterTitles);
+        kind.addEventListener("change", filterTitles);
+      }
     }
 
     function renderCurrentView() {
@@ -3290,7 +3349,7 @@
           <article class="timeline-card" tabindex="0">
             <div class="timeline-thumb"><div class="card-fallback-art" aria-hidden="true"><div class="fallback-emblem">${svg}</div></div>${imgHtml}</div>
             <div class="timeline-info">
-              <span class="timeline-date-tag">${d.timelineDate} // ${d.categoryLabel}</span>
+              <span class="timeline-date-tag">${locked ? "SPOILER LOCKED" : [d.timelineDate || getSector(d), d.categoryLabel].filter(Boolean).map(esc).join(" // ")}</span>
               <h3 class="card-title">${locked ? "[REDACTED SPOILER]" : d.title}</h3>
               <p class="card-subtitle">${locked ? `Requires ${spoilerRequirement(d.minSeason)}` : d.subtitle}</p>
               <p class="card-summary">${locked ? "Adjust Spoiler Guard above to view." : d.summary}</p>
@@ -4197,7 +4256,7 @@
         .map((did) => allEntries.find((x) => x.id === did))
         .filter((target) => target && !isLocked(resolveEntry(target)));
 
-      const coverSrc = film.image || film.coverImage || (validDossiers[0] && validDossiers[0].image) || "";
+      const coverSrc = getInstallmentCover(film, validDossiers);
       function syncModalOrientation() {
         const isPortrait = mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92;
         if (modalCardEl) modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
@@ -4217,8 +4276,9 @@
         if (flipInnerEl) flipInnerEl.classList.remove("is-portrait-modal");
       }
 
-      const numLabel = film.number != null
-        ? (typeof film.number === "number" ? `#${pad2(film.number)}` : String(film.number))
+      const position = film.position ?? film.number;
+      const numLabel = position != null
+        ? (typeof position === "number" ? `#${pad2(position)}` : String(position))
         : `#${pad2(safeIdx + 1)}`;
 
       $("ch-m-cat").textContent = filmModalState.branchTitle;
@@ -4259,7 +4319,7 @@
         }
       }
 
-      $("ch-m-brief").textContent = film.summary || "";
+      $("ch-m-brief").textContent = getInstallmentSummary(film);
       $("ch-m-ilabel").textContent = "RELEASE & RUNTIME";
       $("ch-m-ival").textContent = [film.year, film.runtime].filter(Boolean).join(" • ") || "FEATURE FILM";
 
