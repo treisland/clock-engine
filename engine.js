@@ -1571,21 +1571,23 @@
         </div>
       `;
 
-      const activate = () => {
+      const activate = (pushHistory = hubHomeActive) => {
         if (c.isExternal && c.externalUrl) window.open(c.externalUrl, "_blank", "noopener,noreferrer");
         else {
-          loadItem(c.id, false, hubHomeActive);
+          loadItem(c.id, false, pushHistory);
           if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
           playTone(680, 0.06, "triangle", 0.04);
         }
       };
 
       const coverEl = tile.querySelector(".show-tile-cover");
-      coverEl.addEventListener("click", activate);
+      coverEl.addEventListener("click", () => activate());
       coverEl.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); }
       });
-      tile.querySelector(".show-tile-open").addEventListener("click", activate);
+      tile.querySelector(".show-tile-open").addEventListener("click", () => activate());
+
+      tile.addEventListener("clockhub:open-archive", () => activate(false));
 
       const trailerBtn = tile.querySelector(".show-tile-trailer");
       if (trailerBtn && trailer) {
@@ -5249,7 +5251,6 @@
       if (hubHomeActive) syncViewMode("carousel");
       exitHubHome();
       closeModal(true);
-      window.scrollTo(0, 0);
       const item = cfg.items[itemId] || cfg.items[cfg.defaultItem] || Object.values(cfg.items)[0];
       activeItem = item;
       localStorage.setItem(`${prefix}_active`, item.id);
@@ -5382,6 +5383,7 @@
       currentCategory = "all"; currentSector = "all"; searchQuery = ""; pinnedOnly = false;
       $("ch-search").value = "";
       updatePinnedCount(); initFilters(); applyFilters(); initParticles();
+      window.scrollTo({ top: 0, behavior: "instant" });
     }
 
     function openCardFromUrl(cardId) {
