@@ -1439,7 +1439,7 @@ body.board-fullscreen-open {
 .lens-panel {
   width: 100%;
   border-radius: 16px;
-  background: linear-gradient(165deg, rgba(16, 22, 34, 0.96), rgba(8, 11, 18, 0.98));
+  background: linear-gradient(165deg, #101622, #080b12);
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 22px 60px rgba(0, 0, 0, 0.78);
   padding: 18px;
@@ -1664,15 +1664,12 @@ body.board-fullscreen-open {
   .modal-backdrop.is-side-drawer.is-lens-open .modal-stage-wrap {
     flex-direction: row-reverse;
     max-width: none;
-    gap: 16px;
+    gap: 0;
   }
 
-  .modal-backdrop.is-side-drawer.is-lens-open .lens-panel {
-    flex: 0 0 410px;
-    align-self: center;
-    max-height: 88vh;
-    margin-left: 20px;
-    overflow-y: auto;
+  #ch-modal.is-side-drawer.is-lens-open .lens-panel {
+    max-height: none;
+    border-radius: 0;
   }
 }
 
