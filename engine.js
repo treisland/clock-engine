@@ -531,6 +531,10 @@
     }
 
     const prefix = cfg.storagePrefix || "clockhub";
+    const library = cfg.libraryStorage || {
+      getItem: key => localStorage.getItem(key),
+      setItem: (key, value) => localStorage.setItem(key, value),
+    };
     const $ = (id) => document.getElementById(id);
     const canFetchShow = typeof cfg.dataSource?.fetchShow === "function";
     const loadedItems = cfg.items || {};
@@ -675,14 +679,14 @@
     function getPinnedSet() {
       if (!activeItem) return new Set();
       try {
-        const raw = localStorage.getItem(`${prefix}_pins_${activeItem.id}`);
+        const raw = library.getItem(`${prefix}_pins_${activeItem.id}`);
         return new Set(raw ? JSON.parse(raw) : []);
       } catch { return new Set(); }
     }
 
     function savePinnedSet(set) {
       if (!activeItem) return;
-      try { localStorage.setItem(`${prefix}_pins_${activeItem.id}`, JSON.stringify(Array.from(set))); } catch {}
+      try { library.setItem(`${prefix}_pins_${activeItem.id}`, JSON.stringify(Array.from(set))); } catch {}
     }
 
     function updatePinnedCount() {
@@ -801,12 +805,12 @@
     // Watchlist helpers
     function getWatchlistSet() {
       try {
-        const raw = localStorage.getItem(`${prefix}_watchlist`);
+        const raw = library.getItem(`${prefix}_watchlist`);
         return new Set(raw ? JSON.parse(raw) : []);
       } catch { return new Set(); }
     }
     function saveWatchlistSet(set) {
-      try { localStorage.setItem(`${prefix}_watchlist`, JSON.stringify(Array.from(set))); } catch {}
+      try { library.setItem(`${prefix}_watchlist`, JSON.stringify(Array.from(set))); } catch {}
     }
     function toggleWatchlist(showId) {
       const set = getWatchlistSet();
@@ -824,7 +828,7 @@
 
     function getCustomWatchlists() {
       try {
-        const raw = localStorage.getItem(`${prefix}:watchlists`);
+        const raw = library.getItem(`${prefix}:watchlists`);
         const arr = raw ? JSON.parse(raw) : [];
         if (!Array.isArray(arr)) return [];
         return arr
@@ -841,7 +845,7 @@
 
     function saveCustomWatchlists(lists) {
       try {
-        localStorage.setItem(`${prefix}:watchlists`, JSON.stringify(lists));
+        library.setItem(`${prefix}:watchlists`, JSON.stringify(lists));
       } catch {}
     }
 
@@ -1024,24 +1028,24 @@
     function getWatchedOrderSet(showId) {
       if (!showId) return new Set();
       try {
-        const raw = localStorage.getItem(`${prefix}_wo_watched_${showId}`);
+        const raw = library.getItem(`${prefix}_wo_watched_${showId}`);
         return new Set(raw ? JSON.parse(raw) : []);
       } catch { return new Set(); }
     }
     function saveWatchedOrderSet(showId, set) {
       if (!showId) return;
-      try { localStorage.setItem(`${prefix}_wo_watched_${showId}`, JSON.stringify(Array.from(set))); } catch {}
+      try { library.setItem(`${prefix}_wo_watched_${showId}`, JSON.stringify(Array.from(set))); } catch {}
     }
     function getWatchedEpisodesSet(showId) {
       if (!showId) return new Set();
       try {
-        const raw = localStorage.getItem(`${prefix}_watched_${showId}`);
+        const raw = library.getItem(`${prefix}_watched_${showId}`);
         return new Set(raw ? JSON.parse(raw) : []);
       } catch { return new Set(); }
     }
     function saveWatchedEpisodesSet(showId, set) {
       if (!showId) return;
-      try { localStorage.setItem(`${prefix}_watched_${showId}`, JSON.stringify(Array.from(set))); } catch {}
+      try { library.setItem(`${prefix}_watched_${showId}`, JSON.stringify(Array.from(set))); } catch {}
     }
     function getSyncSpoiler() {
       try { return localStorage.getItem(`${prefix}_sync_spoiler`) === "1"; } catch { return false; }
@@ -1308,7 +1312,7 @@
 
     function getFollowingSet() {
       try {
-        const raw = localStorage.getItem(FOLLOW_STORAGE_KEY);
+        const raw = library.getItem(FOLLOW_STORAGE_KEY);
         const arr = raw ? JSON.parse(raw) : [];
         return new Set(Array.isArray(arr) ? arr : []);
       } catch {
@@ -1318,7 +1322,7 @@
 
     function saveFollowingSet(set) {
       try {
-        localStorage.setItem(FOLLOW_STORAGE_KEY, JSON.stringify(Array.from(set)));
+        library.setItem(FOLLOW_STORAGE_KEY, JSON.stringify(Array.from(set)));
       } catch {}
     }
 
@@ -2107,6 +2111,27 @@
             fGrid.appendChild(card);
           });
           body.appendChild(followSec);
+        }
+      }
+
+      if (isHubHomeBody && !q) {
+        const inProgress = matches.filter(entry => !entry.isExternal)
+          .map(entry => getIndexedItem(entry.id)).filter(Boolean)
+          .map(item => [item, nextUnwatchedEpisode(item)]).filter(([, next]) => next).slice(0, 6);
+        if (inProgress.length) {
+          const lane = document.createElement("section");
+          lane.className = "picker-lane";
+          lane.innerHTML = '<div class="picker-lane-head"><h3 class="picker-lane-title">Continue watching</h3></div><div class="board-filters"></div>';
+          const actions = lane.lastElementChild;
+          for (const [item, next] of inProgress) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "util-btn";
+            button.textContent = item.title + " · " + next.code;
+            button.onclick = () => continueWatching(item, next);
+            actions.append(button);
+          }
+          body.append(lane);
         }
       }
 
@@ -2961,6 +2986,31 @@
       container.append(button);
     }
 
+    function nextUnwatchedEpisode(item) {
+      const watched = getWatchedEpisodesSet(item.id);
+      if (!watched.size) return null;
+      const sequence = [...(item.seasons || [])].sort((a, b) => (a.season || a.number || 1) - (b.season || b.number || 1))
+        .flatMap(season => (season.episodes || []).map((episode, index) => {
+          const number = season.season || season.number || 1;
+          return { episode, season: number, code: episode.code || `S${pad2(number)}E${pad2(episode.episode || episode.number || index + 1)}` };
+        }));
+      const lastWatched = sequence.findLastIndex(entry => watched.has(entry.code));
+      if (lastWatched === -1) return null;
+      const next = sequence[lastWatched + 1];
+      return next && (!next.episode.airdate || Date.parse(next.episode.airdate) <= Date.now()) ? next : null;
+    }
+
+    function continueWatching(item, next) {
+      const open = () => {
+        selectEpisodeSeason(next.season);
+        const row = $("ch-ep-list")?.querySelector(`[data-episode-code="${CSS.escape(next.code)}"]`);
+        row?.querySelector(".ep-watch-btn")?.focus({ preventScroll: true });
+        row?.scrollIntoView({ block: "nearest" });
+      };
+      if (activeItem?.id === item.id && !hubHomeActive) open();
+      else loadItem(item.id, false, hubHomeActive, open);
+    }
+
     function renderEpisodes() {
       const container = $("ch-episodes");
       if (!container || !activeItem) return;
@@ -2978,6 +3028,7 @@
       const episodes = Array.isArray(currentSeasonObj.episodes) ? currentSeasonObj.episodes : [];
       const watchedSet = getWatchedEpisodesSet(activeItem.id);
       const syncOn = getSyncSpoiler();
+      const next = nextUnwatchedEpisode(activeItem);
 
       const watchedInSeason = episodes.filter((ep, i) => {
         const epNum = ep.episode || ep.number || (i + 1);
@@ -3004,10 +3055,12 @@
           </div>
           <button type="button" class="util-btn ep-sync-btn${syncOn ? " active" : ""}" id="ch-ep-sync" aria-pressed="${syncOn}" title="Automatically adjust Spoiler Guard to your highest watched season">SYNC SPOILER GUARD</button>
         </div>
+        ${next ? `<button type="button" class="util-btn" id="ch-continue-watching">Continue watching · ${esc(next.code)}</button>` : ""}
         <div class="ep-list" id="ch-ep-list"></div>
         <div class="ep-footer mono-label">Episode schedule metadata via TVMaze (CC BY-SA 4.0)</div>
       `;
 
+      container.querySelector("#ch-continue-watching")?.addEventListener("click", () => continueWatching(activeItem, next));
       container.querySelectorAll(".ep-season-tab").forEach((btn) => {
         btn.addEventListener("click", () => {
           activeSeasonNum = Number(btn.dataset.season);
@@ -3117,6 +3170,7 @@
           card.querySelector(".ep-card-head").append(label);
         }
 
+        card.dataset.episodeCode = code;
         card.querySelector(".ep-watch-btn").addEventListener("click", () => {
           const set = getWatchedEpisodesSet(activeItem.id);
           if (set.has(code)) set.delete(code);
@@ -6526,7 +6580,23 @@
       renderDirectory();
     }
 
-    return { getCatalogSpoilerLevel, openArchive, refreshArchive, setCatalogItemAction };
+    function refreshLibrary() {
+      if (!getCustomWatchlists().some(list => list.id === activeCustomWatchlistId)) activeCustomWatchlistId = null;
+      if (hubHomeActive || !$("ch-picker-modal")?.classList.contains("hidden")) renderDirectory();
+      if (!activeItem || hubHomeActive) return;
+      const focused = filteredEntries[activeIndex]?.id;
+      updatePinnedCount();
+      updateHeaderWatchlistBtn(activeItem.id);
+      if (modalEntry && !$("ch-modal").classList.contains("hidden")) {
+        const pinned = getPinnedSet().has(modalEntry.id);
+        $("ch-m-pin").setAttribute("aria-pressed", String(pinned));
+        $("ch-m-pin").textContent = pinned ? "★ PINNED" : "★ PIN";
+      }
+      if (getSyncSpoiler() && activeItem.seasons?.length) syncSpoilerFromWatched();
+      applyFilters(focused);
+    }
+
+    return { getCatalogSpoilerLevel, openArchive, refreshArchive, setCatalogItemAction, refreshLibrary };
   }
 
   window.ClockHub = { init };
