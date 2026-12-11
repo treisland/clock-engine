@@ -472,6 +472,7 @@
           </div>
           <div class="shortcuts-list">
             <div class="shortcut-row"><span>Command Palette</span><span><kbd>&#8984;K</kbd> / <kbd>Ctrl+K</kbd></span></div>
+            <div class="shortcut-row"><span>Catalog: Move Between Focused Posters</span><span><kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd></span></div>
             <div class="shortcut-row"><span>Previous / Next Card</span><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd></span></div>
             <div class="shortcut-row"><span>First / Last Card</span><span><kbd>Home</kbd> <kbd>End</kbd></span></div>
             <div class="shortcut-row"><span>Open / View Active Dossier</span><span><kbd>Enter</kbd> <kbd>V</kbd> <kbd>O</kbd></span></div>
@@ -1905,7 +1906,7 @@
               <span class="picker-lane-title">${esc(f.label)}</span>
               <span class="mono-label picker-lane-count">${shelfItems.length}</span>
             </button>
-            <div class="folder-shelf-collapse"><div class="show-grid folder-shelf-grid"></div></div>
+            <div class="folder-shelf-collapse"${isCollapsed ? " inert" : ""}><div class="show-grid folder-shelf-grid"></div></div>
           `;
           const headBtn = shelf.querySelector(".folder-shelf-head");
           const grid = shelf.querySelector(".folder-shelf-grid");
@@ -1915,6 +1916,7 @@
             else collapsedFolderShelves.add(f.id);
             const nowCollapsed = collapsedFolderShelves.has(f.id);
             shelf.classList.toggle("is-collapsed", nowCollapsed);
+            grid.parentElement.inert = nowCollapsed;
             headBtn.setAttribute("aria-expanded", String(!nowCollapsed));
             headBtn.querySelector(".folder-shelf-chevron").innerHTML = nowCollapsed ? "&#9656;" : "&#9662;";
             playTone(500, 0.035, "triangle", 0.025);
@@ -1934,7 +1936,7 @@
               <span class="picker-lane-title">OTHER ARCHIVES</span>
               <span class="mono-label picker-lane-count">${unfoldered.length}</span>
             </button>
-            <div class="folder-shelf-collapse"><div class="show-grid folder-shelf-grid"></div></div>
+            <div class="folder-shelf-collapse"${isCollapsed ? " inert" : ""}><div class="show-grid folder-shelf-grid"></div></div>
           `;
           const headBtn = shelf.querySelector(".folder-shelf-head");
           const grid = shelf.querySelector(".folder-shelf-grid");
@@ -1944,6 +1946,7 @@
             else collapsedFolderShelves.add("__other__");
             const nowCollapsed = collapsedFolderShelves.has("__other__");
             shelf.classList.toggle("is-collapsed", nowCollapsed);
+            grid.parentElement.inert = nowCollapsed;
             headBtn.setAttribute("aria-expanded", String(!nowCollapsed));
             headBtn.querySelector(".folder-shelf-chevron").innerHTML = nowCollapsed ? "&#9656;" : "&#9662;";
           });
@@ -2088,6 +2091,49 @@
         body.appendChild(dSec);
       }
     }
+
+    function handleCatalogPosterKeys(event) {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const cover = event.target.closest(".show-tile-cover");
+      const direction = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
+      if (!cover || !direction) return;
+
+      event.preventDefault();
+      const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
+      const current = cover.getBoundingClientRect();
+      const rowTolerance = 4; // Hover raises a tile by 2px.
+      let closest = null;
+      let nearestRow = Infinity;
+      let nearestColumn = Infinity;
+
+      for (const poster of event.currentTarget.querySelectorAll(".show-tile-cover")) {
+        if (poster === cover || poster.closest("[inert]") || !poster.getClientRects().length) continue;
+
+        const rect = poster.getBoundingClientRect();
+        const rowDelta = rect.top - current.top;
+        const columnDelta = (rect.left + rect.width / 2) - (current.left + current.width / 2);
+        const rowDistance = horizontal ? 0 : rowDelta * direction;
+        const columnDistance = horizontal ? columnDelta * direction : Math.abs(columnDelta);
+        const inDirection = horizontal
+          ? Math.abs(rowDelta) <= rowTolerance && columnDistance > 0
+          : rowDistance > rowTolerance;
+        if (!inDirection) continue;
+
+        if (rowDistance < nearestRow - rowTolerance ||
+            (Math.abs(rowDistance - nearestRow) <= rowTolerance && columnDistance < nearestColumn)) {
+          closest = poster;
+          nearestRow = rowDistance;
+          nearestColumn = columnDistance;
+        }
+      }
+
+      if (closest) {
+        closest.focus({ preventScroll: true });
+        closest.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    }
+
+    $("ch-home-body")?.addEventListener("keydown", handleCatalogPosterKeys);
 
     function renderDirectory() {
       syncDirectoryControls();
