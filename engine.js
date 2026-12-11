@@ -615,8 +615,10 @@
 
     function resolveEntry(d) {
       if (!d || !d.variants || !d.variants.length) return d;
-      const vid = selectedVariants[d.id] || d.variants[0].id;
-      const v = d.variants.find((x) => x.id === vid) || d.variants[0];
+      const selection = d.variants.find((variant) => variant.id === selectedVariants[d.id]);
+      const v = selection
+        || d.variants.find((variant) => !isLocked({ ...d, ...variant }))
+        || d.variants[0];
       return { ...d, ...v, id: d.id, _variantId: v.id };
     }
 
@@ -3790,11 +3792,14 @@
         const selected = variant.id === resolved._variantId;
         button.type = "button";
         button.className = `variant-btn${selected ? " active" : ""}`;
-        button.textContent = variant.label;
+        const era = { ...raw, ...variant };
+        button.disabled = isLocked(era);
+        button.textContent = button.disabled
+          ? `${variant.label} · SEASON ${era.minSeason}+`
+          : variant.label;
         button.dataset.variant = variant.id;
         button.setAttribute("aria-pressed", String(selected));
-        button.disabled = isLocked({ ...raw, ...variant });
-        if (button.disabled) button.title = "Locked by Spoiler Guard";
+        if (button.disabled) button.title = `Spoiler Guard: requires Season ${era.minSeason} or later`;
         button.addEventListener("click", () => {
           if (selected) return;
           selectedVariants[raw.id] = variant.id;
