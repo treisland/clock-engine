@@ -3687,8 +3687,6 @@ body.board-fullscreen-open {
 .watch-legend-key::before { content: ""; display: inline-block; width: 1rem; height: .2rem; background: var(--path-color); vertical-align: middle; margin-right: .45rem; }
 .board-watch-card.is-connected { outline: 2px solid var(--accent-gold); z-index: 1; }
 .board-watch-card.is-dragging { z-index: 2; }
-.watch-drag-handle { touch-action: none; cursor: grab; justify-self: start; }
-.is-dragging .watch-drag-handle { cursor: grabbing; }
 .board-expand-connections { position: absolute; bottom: .15rem; right: .15rem; z-index: 2; }
 .ep-toolbar { flex-wrap: wrap; }
 
@@ -3696,7 +3694,8 @@ body.board-fullscreen-open {
 .board-watch-canvas { height: min(72vh, 800px); }
 .board-view.is-fullscreen .board-watch-panel { flex: 1; }
 .board-view.is-fullscreen .board-watch-canvas { height: auto; }
-.board-watch-card { cursor: auto; }
+.board-watch-card:not([data-locked]), .board-watch-card:not([data-locked]) .board-watch-open { cursor: grab; }
+.board-watch-card.is-dragging, .board-watch-card.is-dragging .board-watch-open { cursor: grabbing; user-select: none; }
 .board-watch-open { text-align: left; font-weight: 700; }
-.board-watch-through, .watch-drag-handle { padding-block: .25rem; font-size: .65rem; }
+.board-watch-through { padding-block: .25rem; font-size: .65rem; }
 .board-watch-canvas.is-panning, .board-watch-canvas.is-panning * { cursor: grabbing; user-select: none; }

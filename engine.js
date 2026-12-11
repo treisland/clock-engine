@@ -572,6 +572,7 @@
     let boardWatchSelection = null;
     let boardWatchZoom = 1;
     let boardWatchPan = null;
+    let boardWatchFocused = false;
     let hoveredBoardIdx = null;
     let drawerCloseTimer = null;
     const BOARD_MIN_SCALE = 0.35;
@@ -3705,6 +3706,7 @@
         canvas, output, zoomStatus, boardWatchPan.x, boardWatchPan.y, boardWatchZoom, animate
       );
       const zoomAt = (factor, clientX, clientY, animate = false) => {
+        boardWatchFocused = false;
         const rect = canvas.getBoundingClientRect();
         const x = clientX == null ? rect.width / 2 : clientX - rect.left;
         const y = clientY == null ? rect.height / 2 : clientY - rect.top;
@@ -3731,6 +3733,7 @@
         } : { left: 0, right: 1, top: 0, bottom: 1 };
       };
       const centerBoard = (fit = false) => {
+        boardWatchFocused = false;
         const { left, right, top, bottom } = boardBounds();
         const scale = fit ? Math.max(BOARD_MIN_SCALE, Math.min(1,
           (canvas.clientWidth - 48) / Math.max(1, right - left),
@@ -3753,6 +3756,7 @@
       canvas.onpointerdown = event => {
         if (event.button !== 0 || event.target.closest(".board-watch-card")) return;
         event.preventDefault();
+        boardWatchFocused = false;
         const start = { ...boardWatchPan };
         const { clientX, clientY } = event;
         canvas.setPointerCapture(event.pointerId);
@@ -3768,9 +3772,14 @@
       };
       let lastActiveCard;
       const focusCard = () => {
+        if (boardWatchFocused) {
+          centerBoard(true);
+          return;
+        }
         const target = output.querySelector(".board-watch-card:hover:not([data-locked])") || lastActiveCard || selectedCard ||
           output.querySelector(".board-watch-card:not([data-locked])");
         if (!target) return;
+        boardWatchFocused = true;
         const rect = target.getBoundingClientRect();
         const origin = output.getBoundingClientRect();
         const scale = origin.width / (output.offsetWidth || 1) || 1;
@@ -3779,7 +3788,7 @@
         target.querySelector(".board-watch-open").focus({ preventScroll: true });
         highlight(target);
       };
-      addViewAction("Focus card", focusCard);
+      addViewAction("Focus / unfocus card", focusCard);
       panel.onkeydown = event => {
         if (event.target.matches("input, select, textarea") || event.ctrlKey || event.metaKey || event.altKey) return;
         const action = { "+": zoomIn, "=": zoomIn, "-": zoomOut, "0": () => centerBoard(true), "f": focusCard }[event.key.toLowerCase()];
@@ -3879,6 +3888,7 @@
         const key = keyFor(item, index);
         const locked = isLocked(item);
         const card = document.createElement("article");
+        let dragged = false;
         card.className = "board-watch-card";
         if (locked) card.dataset.locked = "true";
         else {
@@ -3896,35 +3906,36 @@
           };
           card.onmouseleave = () => { if (!card.contains(document.activeElement)) highlight(); };
           card.onfocusout = event => { if (!card.contains(event.relatedTarget)) highlight(); };
-          const handle = document.createElement("button");
-          handle.type = "button";
-          handle.className = "util-btn watch-drag-handle";
-          handle.textContent = "Move";
-          handle.setAttribute("aria-label", `Move ${item.title || "card"} with arrow keys or drag`);
-          const persist = () => saveBoardCustomPositions(activeItem.id, "watch-order", positions);
-          handle.onpointerdown = event => {
-            if (event.button !== 0) return;
+          card.onpointerdown = event => {
+            if (event.button !== 0 || event.target.closest("input, label, a, button:not(.board-watch-open)")) return;
+            dragged = false;
             const start = positions[positionKey] || saved;
             const { clientX, clientY, pointerId } = event;
-            handle.setPointerCapture(pointerId);
-            card.classList.add("is-dragging");
-            handle.onpointermove = next => move(start.x + (next.clientX - clientX) / boardWatchZoom, start.y + (next.clientY - clientY) / boardWatchZoom);
-            handle.onlostpointercapture = () => {
-              handle.onpointermove = null;
-              card.classList.remove("is-dragging");
-              persist();
+            const drag = next => {
+              if (next.pointerId !== pointerId) return;
+              const dx = next.clientX - clientX;
+              const dy = next.clientY - clientY;
+              if (!dragged && Math.hypot(dx, dy) < 5) return;
+              if (!dragged) {
+                dragged = true;
+                card.setPointerCapture(pointerId);
+                card.classList.add("is-dragging");
+              }
+              next.preventDefault();
+              move(start.x + dx / boardWatchZoom, start.y + dy / boardWatchZoom);
             };
+            const end = next => {
+              if (next.pointerId !== pointerId) return;
+              window.removeEventListener("pointermove", drag);
+              window.removeEventListener("pointerup", end);
+              window.removeEventListener("pointercancel", end);
+              card.classList.remove("is-dragging");
+              if (dragged) saveBoardCustomPositions(activeItem.id, "watch-order", positions);
+            };
+            window.addEventListener("pointermove", drag, { passive: false });
+            window.addEventListener("pointerup", end);
+            window.addEventListener("pointercancel", end);
           };
-          handle.onkeydown = event => {
-            const delta = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[event.key];
-            if (!delta) return;
-            event.preventDefault();
-            event.stopPropagation();
-            const start = positions[positionKey] || saved;
-            move(start.x + delta[0], start.y + delta[1]);
-            persist();
-          };
-          card.watchDragHandle = handle;
         }
         const label = locked ? "Spoiler Guard locked" : item.title || "Untitled";
         const cover = locked ? "" : item.image || item.coverImage;
@@ -3939,6 +3950,7 @@
         };
         open.onclick = activateCard;
         function activateCard(event) {
+          if (dragged && event.detail > 0) return;
           boardWatchSelection = key;
           selectedCard = card;
           highlight(card);
@@ -3951,7 +3963,6 @@
           openFilmModal(safe, safe.indexOf(item), lane.label);
         }
         if (!locked && boardWatchSelection === key && !selectedCard) selectedCard = card;
-        if (card.watchDragHandle) card.append(card.watchDragHandle);
         if (!locked) appendOrderCheckbox(card, key, renderBoardWatch);
         const keys = lane.films.slice(0, index + 1).flatMap((entry, i) => isLocked(entry) ? [] : [keyFor(entry, i)]);
         card.querySelectorAll(".board-watch-through").forEach(button => {
