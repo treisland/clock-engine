@@ -1154,8 +1154,11 @@
         if (cfg.gateMode === "signal") applyFilters();
         else {
           renderCurrentView();
-          if (modalEntry && !isLocked(resolveEntry(modalEntry))) {
-            openModal(modalEntry, true, $("ch-modal").classList.contains("is-flipped"));
+          const modal = $("ch-modal");
+          if (modal.matches(".hidden, .is-closing")) return;
+          const entry = modalEntry && getEntries(activeItem).find(dossier => dossier.id === modalEntry.id);
+          if (entry && !isLocked(resolveEntry(entry))) {
+            openModal(entry, true, modal.classList.contains("is-flipped"));
           } else if (modalEntry || filmModalState) {
             closeModal(true);
           }
@@ -5192,6 +5195,7 @@
     function closeModal(immediate = false) {
       const modalEl = $("ch-modal");
       const boardEl = $("ch-board");
+      modalEntry = null;
       filmModalState = null;
       modalCastMatches = [];
       activeFlipCastIdx = 0;
