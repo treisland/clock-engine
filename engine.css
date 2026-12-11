@@ -149,6 +149,29 @@ html, body {
 }
 .sfx-btn, #btn-autoplay { border-color: var(--border-subtle); }
 
+#ch-btn-compact {
+  min-height: 34px;
+  border-color: #ffd36a;
+  background: #ffd36a;
+  color: #17120a;
+  font-weight: 700;
+}
+
+#ch-btn-compact[aria-pressed="true"] {
+  background: #241c0f;
+  color: #ffd36a;
+}
+
+#ch-btn-compact:hover {
+  background: #ffe097;
+  color: #17120a;
+}
+
+#ch-btn-compact:focus-visible {
+  outline: 2px solid #ffd36a;
+  outline-offset: 3px;
+}
+
 .tva-status {
   display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
   background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.16); color: var(--accent-primary);
