@@ -2853,7 +2853,7 @@
         const mSec = currentSector === "all" || getFilterSectors(d).includes(currentSector) || Boolean(matchVariantEra);
         const mSig = cfg.gateMode === "signal" ? (d.signalLevel || 1) >= gateValue : true;
         const mPin = !pinnedOnly || pins.has(d.id);
-        const mQ = !q || d.title.toLowerCase().includes(q) || d.subtitle.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q) || getSector(d).toLowerCase().includes(q);
+        const mQ = !q || d.title.toLowerCase().includes(q) || (d.subtitle || "").toLowerCase().includes(q) || (d.summary || "").toLowerCase().includes(q) || getSector(d).toLowerCase().includes(q);
         return mCat && mSec && mSig && mPin && mQ;
       });
       activeIndex = preferredId ? Math.max(0, filteredEntries.findIndex(entry => entry.id === preferredId)) : 0;
@@ -3648,7 +3648,7 @@
           </div>
           <div class="card-body">
             <div><h2 class="card-title">${d.title}</h2><p class="card-subtitle">${d.subtitle}</p></div>
-            <div class="card-badges"><span class="meta-badge">${getSector(d)}</span><span class="meta-badge">${d.status}</span></div>
+            <div class="card-badges">${[getSector(d), d.status].filter(Boolean).map(value => `<span class="meta-badge">${esc(value)}</span>`).join("")}</div>
             <p class="card-summary">${d.summary}</p>
             ${!locked && hasCardIntel(d) ? `<div class="card-intel"><span class="intel-label">${esc(d.intelLabel)}</span><span class="intel-value">${esc(d.intelValue)}</span></div>` : ""}
           </div>
@@ -3672,7 +3672,7 @@
         track.appendChild(card);
         const dot = document.createElement("button"); dot.className = "dot-btn";
         dot.setAttribute("aria-label", `Focus ${d.title}`);
-        dot.setAttribute("data-tooltip", `${d.title} // ${d.status}`);
+        dot.setAttribute("data-tooltip", [d.title, d.status].filter(Boolean).join(" // "));
         dot.addEventListener("click", () => setActiveIndex(idx));
         dots.appendChild(dot);
       });
@@ -4880,7 +4880,7 @@
 
       const castList = Array.isArray(activeItem?.credits?.cast) ? activeItem.credits.cast : [];
       modalCastMatches = castList
-        .filter((credit) => credit?.dossierId === raw.id)
+        .filter((credit) => credit?.dossierId === raw.id && creditIsVisible(activeItem, credit))
         .map((credit) => ({ credit, person: peopleMap[credit.personId] }))
         .filter(({ person }) => person);
       activeFlipCastIdx = 0;
@@ -4922,7 +4922,7 @@
       }
       $("ch-m-cat").textContent = d.categoryLabel; $("ch-m-date").textContent = d.timelineDate;
       $("ch-m-title").textContent = d.title; $("ch-m-sub").textContent = d.subtitle;
-      $("ch-m-sector").textContent = getSector(d); $("ch-m-status").textContent = d.status;
+      $("ch-m-sector").textContent = getSector(d); $("ch-m-status").textContent = d.status || "";
       $("ch-m-brief").textContent = d.briefing || d.summary;
       setDrawerIntel(d.intelLabel, d.intelValue, !isLocked(d) && hasCardIntel(d));
 
@@ -6311,28 +6311,7 @@
       $("ch-eyebrow").textContent = item.eyebrow || "";
       $("ch-title").innerHTML = `<span class="title-left">${item.titleLeft || item.title}</span><span class="title-right">${item.titleRight || ""}</span>`;
       $("ch-subtitle").textContent = item.subtitle || "";
-      const synopsisWrap = $("ch-synopsis-wrap");
-      const synopsisText = $("ch-synopsis-text");
-      const synopsisLabel = $("ch-synopsis-label");
-      if (synopsisWrap && synopsisText) {
-        const syn = (item.synopsis || "").trim();
-        if (syn) {
-          if (synopsisLabel) {
-            synopsisLabel.textContent =
-              item.synopsisLabel ||
-              (item.medium === "film"
-                ? "FILM SYNOPSIS"
-                : item.medium === "universe"
-                  ? "UNIVERSE SYNOPSIS"
-                  : "SERIES SYNOPSIS");
-          }
-          synopsisText.textContent = syn;
-          synopsisWrap.classList.remove("hidden");
-        } else {
-          synopsisText.textContent = "";
-          synopsisWrap.classList.add("hidden");
-        }
-      }
+      syncArchiveSynopsis(item);
       $("ch-meter-label").textContent = item.meterLabel || "PROGRESSION";
 
       const parentWrap = $("ch-parent-series-wrap");
@@ -6489,12 +6468,52 @@
       }
       loadArchiveRoute(initial, params);
     }
-    function refreshArchive(item) {
+    function syncArchiveSynopsis(item) {
+      const synopsisWrap = $("ch-synopsis-wrap");
+      const synopsisText = $("ch-synopsis-text");
+      const synopsisLabel = $("ch-synopsis-label");
+      if (synopsisWrap && synopsisText) {
+        const syn = (item.synopsis || "").trim();
+        if (syn) {
+          if (synopsisLabel) {
+            synopsisLabel.textContent =
+              item.synopsisLabel ||
+              (item.medium === "film"
+                ? "FILM SYNOPSIS"
+                : item.medium === "universe"
+                  ? "UNIVERSE SYNOPSIS"
+                  : "SERIES SYNOPSIS");
+          }
+          synopsisText.textContent = syn;
+          synopsisWrap.classList.remove("hidden");
+        } else {
+          synopsisText.textContent = "";
+          synopsisWrap.classList.add("hidden");
+        }
+      }
+    }
+
+    function refreshArchive(item, people = []) {
       loadedItems[item.id] = item;
+      for (const person of people) {
+        if (!person?.id || peopleMap[person.id]) continue;
+        peopleMap[person.id] = person;
+        peopleList.push(person);
+      }
+      const tile = cfg.catalog?.find(entry => entry.id === item.id);
+      if (tile) {
+        tile.coverImage = item.coverImage || tile.coverImage;
+        tile.overviewSynopsis = item.overviewSynopsis || tile.overviewSynopsis;
+      }
+      if (hubHomeActive) renderDirectory();
       if (activeItem?.id !== item.id || hubHomeActive) return;
       const focusedId = filteredEntries[activeIndex]?.id;
       const openId = modalEntry?.id;
       activeItem = item;
+      syncArchiveSynopsis(item);
+      $("ch-btn-credits")?.classList.toggle("hidden", !hasCredits(item));
+      if (item.seasons?.length) $("ch-view-episodes")?.classList.remove("hidden");
+      refreshSpoilerGuard(item);
       applyFilters(focusedId);
       if (!openId) return;
       const entry = getEntries(item).find(dossier => dossier.id === openId);
