@@ -1492,13 +1492,14 @@
       const isWatched = getWatchlistSet().has(c.id);
       const inCustomList = isShowInAnyCustomWatchlist(c.id);
       const tile = document.createElement("article");
-      tile.className = `show-tile${activeItem && activeItem.id === c.id ? " is-current" : ""}`;
+      const isCurrent = !hubHomeActive && activeItem?.id === c.id;
+      tile.className = `show-tile${isCurrent ? " is-current" : ""}`;
       const medLabel = c.isExternal ? "FILM // STANDALONE" : c.medium === "film" ? "FILM" : c.medium === "tv" ? "TV SERIES" : c.medium === "universe" ? "UNIVERSE" : "NEWS DESK";
       const cover = c.coverImage
         ? `<img src="${c.coverImage}" alt="${esc(c.title)}" loading="lazy" style="object-position:${c.coverPos || "center 18%"}" />`
         : `<div class="card-fallback-art"><span class="mono-label">${esc(c.badge || c.title)}</span></div>`;
       const tagsHtml = (c.tags || []).slice(0, 3).map((t) => `<span class="show-tile-tag">#${esc(t)}</span>`).join("");
-      const openLabel = c.isExternal ? "OPEN &#8599;" : activeItem && activeItem.id === c.id ? "ACTIVE" : "OPEN DOSSIER";
+      const openLabel = c.isExternal ? "OPEN &#8599;" : isCurrent ? "ACTIVE" : "OPEN DOSSIER";
 
       tile.innerHTML = `
         <div class="show-tile-cover" role="button" tabindex="0" aria-label="Open ${esc(c.title)}">
@@ -4862,6 +4863,7 @@
     $("ch-shortcuts-modal").addEventListener("click", (e) => { if (e.target === $("ch-shortcuts-modal")) $("ch-shortcuts-modal").classList.add("hidden"); });
 
     window.addEventListener("keydown", (e) => {
+      if (e.defaultPrevented || e.target?.closest?.("dialog[open]")) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         const cmdEl = $("ch-cmd-modal");
@@ -4922,7 +4924,11 @@
       if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "?") { e.preventDefault(); $("ch-shortcuts-modal").classList.toggle("hidden"); return; }
-      if (e.key === "/") { e.preventDefault(); $("ch-search").focus(); return; }
+      if (e.key === "/") {
+        e.preventDefault();
+        $(hubHomeActive ? "ch-home-search" : "ch-search")?.focus();
+        return;
+      }
       const pickerOpen = $("ch-picker-modal") && !$("ch-picker-modal").classList.contains("hidden");
       const shortcutsOpen = !$("ch-shortcuts-modal").classList.contains("hidden");
       const cmdOpen = $("ch-cmd-modal") && !$("ch-cmd-modal").classList.contains("hidden");
@@ -4934,6 +4940,8 @@
       const aboutOpen = $("ch-about-modal") && !$("ch-about-modal").classList.contains("hidden");
       const theaterOpen = $("ch-theater-modal") && !$("ch-theater-modal").classList.contains("hidden");
       if (pickerOpen || shortcutsOpen || cmdOpen || compareOpen || quizOpen || personOpen || creditsOpen || watchlistOpen || aboutOpen || theaterOpen) return;
+
+      if (hubHomeActive) return;
 
       const modalEl = $("ch-modal");
       const modalVisible = Boolean(modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing"));
@@ -4959,7 +4967,7 @@
 
       const lowerKey = e.key.toLowerCase();
       if (lowerKey === "p" && !e.repeat && !e.defaultPrevented && !e.target.isContentEditable &&
-          activeItem && !root.querySelector(".app-shell.is-hub-home")) {
+          activeItem) {
         if (e.shiftKey && viewMode === "board") {
           e.preventDefault();
           togglePinnedFilter();
