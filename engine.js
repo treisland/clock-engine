@@ -4021,7 +4021,8 @@
           panel.querySelectorAll(".board-watch-open").forEach(button => {
             if (button !== card.querySelector(".board-watch-open")) button.setAttribute("aria-pressed", "false");
           });
-          if (event.detail === 1) return;
+          const drawerOpen = $("ch-modal").matches(".is-side-drawer:not(.hidden):not(.is-closing)");
+          if (event.detail === 1 && !drawerOpen) return;
           const safe = lane.films.filter(film => !isLocked(film));
           openFilmModal(safe, safe.indexOf(item), lane.label);
         }
