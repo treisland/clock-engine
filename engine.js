@@ -3745,6 +3745,70 @@
       appendOrderSelection(toolbar, renderBoardWatch, visible.flatMap(lane => lane.films
         .flatMap((entry, index) => isLocked(entry) ? [] : [branches.length ? installmentKey(entry) : nativeKey(entry, index)])));
       const output = panel.querySelector(".board-watch-lanes");
+      const palette = ["#f06167", "#54c9d4", "#ffbe58", "#ba9bfa", "#66d29b", "#f198cf"];
+      const laneColor = lane => palette[lanes.indexOf(lane) % palette.length];
+      const legend = document.createElement("div");
+      legend.className = "watch-string-legend";
+      legend.setAttribute("aria-label", "Viewing paths");
+      toolbar.after(legend);
+      const positions = loadBoardCustomPositions(activeItem.id, "watch-order");
+      const edges = [];
+      const strings = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      strings.classList.add("watch-strings");
+      strings.setAttribute("aria-hidden", "true");
+      output.append(strings);
+      const redraw = () => {
+        const origin = output.getBoundingClientRect();
+        edges.forEach(({ a, b, line }) => {
+          const from = a.getBoundingClientRect();
+          const to = b.getBoundingClientRect();
+          const x1 = from.right - origin.left;
+          const y1 = from.top + from.height / 2 - origin.top;
+          const x2 = to.left - origin.left;
+          const y2 = to.top + to.height / 2 - origin.top;
+          const bend = Math.max(24, Math.abs(x2 - x1) / 2);
+          line.setAttribute("d", `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`);
+        });
+      };
+      let selectedCard;
+      function highlight(card = selectedCard, lane) {
+        const matching = edges.filter(edge => card ? edge.a === card || edge.b === card : edge.lane === lane);
+        const connected = new Set(matching.flatMap(({ a, b }) => [a, b]));
+        if (card) connected.add(card);
+        output.querySelectorAll(".board-watch-card").forEach(node => {
+          node.classList.toggle("is-connected", connected.has(node));
+          node.classList.toggle("is-muted", connected.size > 0 && !connected.has(node));
+        });
+        const active = Boolean(card || lane);
+        edges.forEach(edge => {
+          edge.line.classList.toggle("is-muted", active && !matching.includes(edge));
+          edge.line.classList.toggle("is-connected", matching.includes(edge));
+        });
+      }
+      function connect(a, b, lane) {
+        if (!a || !b || a.dataset.locked || b.dataset.locked) return;
+        const line = document.createElementNS(strings.namespaceURI, "path");
+        line.style.stroke = laneColor(lane);
+        strings.append(line);
+        edges.push({ a, b, line, lane });
+      }
+      visible.forEach(lane => {
+        const item = document.createElement("button");
+        item.className = "util-btn watch-legend-key";
+        item.textContent = lane.label;
+        item.style.setProperty("--path-color", laneColor(lane));
+        item.onmouseenter = item.onfocus = () => highlight(null, lane);
+        item.onmouseleave = item.onblur = () => highlight();
+        legend.append(item);
+      });
+      const reset = document.createElement("button");
+      reset.className = "util-btn";
+      reset.textContent = "Reset card positions";
+      reset.onclick = () => {
+        saveBoardCustomPositions(activeItem.id, "watch-order", {});
+        renderBoardWatch();
+      };
+      legend.append(reset);
       output.onkeydown = event => {
         if (!["ArrowLeft", "ArrowRight"].includes(event.key) || !event.target.matches(".board-watch-open")) return;
         const flow = event.target.closest(".board-watch-flow") || output;
@@ -3770,6 +3834,49 @@
         const locked = isLocked(item);
         const card = document.createElement("article");
         card.className = "ep-card board-watch-card";
+        if (locked) card.dataset.locked = "true";
+        else {
+          const positionKey = `${lane.id}:${key}`;
+          const saved = positions[positionKey] || { x: 0, y: 0 };
+          const move = (x, y) => {
+            positions[positionKey] = { x, y };
+            card.style.translate = `${x}px ${y}px`;
+            redraw();
+          };
+          card.style.translate = `${saved.x}px ${saved.y}px`;
+          card.onmouseenter = card.onfocusin = () => highlight(card);
+          card.onmouseleave = () => { if (!card.contains(document.activeElement)) highlight(); };
+          card.onfocusout = event => { if (!card.contains(event.relatedTarget)) highlight(); };
+          const handle = document.createElement("button");
+          handle.type = "button";
+          handle.className = "util-btn watch-drag-handle";
+          handle.textContent = "Move";
+          handle.setAttribute("aria-label", `Move ${item.title || "card"} with arrow keys or drag`);
+          const persist = () => saveBoardCustomPositions(activeItem.id, "watch-order", positions);
+          handle.onpointerdown = event => {
+            if (event.button !== 0) return;
+            const start = positions[positionKey] || saved;
+            const { clientX, clientY, pointerId } = event;
+            handle.setPointerCapture(pointerId);
+            card.classList.add("is-dragging");
+            handle.onpointermove = next => move(start.x + next.clientX - clientX, start.y + next.clientY - clientY);
+            handle.onlostpointercapture = () => {
+              handle.onpointermove = null;
+              card.classList.remove("is-dragging");
+              persist();
+            };
+          };
+          handle.onkeydown = event => {
+            const delta = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[event.key];
+            if (!delta) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const start = positions[positionKey] || saved;
+            move(start.x + delta[0], start.y + delta[1]);
+            persist();
+          };
+          card.watchDragHandle = handle;
+        }
         const label = locked ? "Spoiler Guard locked" : item.title || "Untitled";
         const cover = locked ? "" : item.image || item.coverImage;
         const watchedLabel = watched.has(key) ? " · Watched" : "";
@@ -3779,6 +3886,8 @@
           ${locked ? "" : '<button class="util-btn board-watch-through">Mark through here</button>'}`;
         card.querySelector(".board-watch-open").onclick = () => {
           boardWatchSelection = key;
+          selectedCard = card;
+          highlight(card);
           card.querySelector(".board-watch-open").setAttribute("aria-pressed", "true");
           panel.querySelectorAll(".board-watch-open").forEach(button => {
             if (button !== card.querySelector(".board-watch-open")) button.setAttribute("aria-pressed", "false");
@@ -3786,6 +3895,8 @@
           const safe = lane.films.filter(film => !isLocked(film));
           openFilmModal(safe, safe.indexOf(item), lane.label);
         };
+        if (!locked && boardWatchSelection === key && !selectedCard) selectedCard = card;
+        if (card.watchDragHandle) card.append(card.watchDragHandle);
         if (!locked) appendOrderCheckbox(card, key, renderBoardWatch);
         card.querySelector(".board-watch-through")?.addEventListener("click", () => {
           const keys = lane.films.slice(0, index + 1).flatMap((entry, i) => isLocked(entry) ? [] : [keyFor(entry, i)]);
@@ -3793,8 +3904,9 @@
         });
         return card;
       };
+      let sharedCard;
       if (shared) {
-        const start = makeCard(shared, 0);
+        const start = sharedCard = makeCard(shared, 0);
         start.classList.add("board-watch-shared");
         output.append(start);
       }
@@ -3807,13 +3919,25 @@
         const start = lane.films[0];
         const fromShared = shared && start && installmentKey(start) === installmentKey(shared.films[0]);
         if (fromShared) flow.classList.add("from-shared");
+        let previous = fromShared ? sharedCard : null;
         lane.films.forEach((film, index) => {
           if (fromShared && index === 0) return;
-          flow.append(makeCard(lane, index));
+          const card = makeCard(lane, index);
+          flow.append(card);
+          connect(previous, card, lane);
+          previous = card;
         });
         section.append(heading, flow);
         output.append(section);
       });
+      highlight();
+      requestAnimationFrame(redraw);
+      const observer = new ResizeObserver(() => {
+        if (!output.isConnected) { observer.disconnect(); return; }
+        redraw();
+      });
+      observer.observe(output);
+      output.querySelectorAll(".board-watch-card").forEach(card => observer.observe(card));
     }
 
     function renderBoard() {
