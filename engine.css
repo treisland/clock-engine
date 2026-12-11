@@ -3704,3 +3704,7 @@ body.board-fullscreen-open {
 .board-watch-card img { -webkit-user-drag: none; }
 .board-watch-through { justify-self: end; min-width: 1.8rem; font-size: 1rem; line-height: 1; }
 .board-watch-through[aria-pressed="true"] { color: var(--accent-primary); border-color: currentColor; }
+
+.watch-progress-actions { display: flex; justify-content: flex-end; gap: .3rem; }
+.watch-progress-actions .board-watch-through { display: inline-grid; place-items: center; }
+.watch-shared-progress { padding: .3rem; color: var(--text-muted, #aab4c4); }

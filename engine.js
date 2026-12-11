@@ -2736,7 +2736,7 @@
     let episodeSelection = null;
     let orderSelection = null;
 
-    function appendOrderSelection(toolbar, render, entries) {
+    function appendOrderSelection(toolbar, render, entries, readProgress = getWatchedOrderSet) {
       const add = (label, action, disabled = false) => {
         const button = document.createElement("button");
         button.className = "util-btn";
@@ -2753,7 +2753,7 @@
       const keys = [...new Set(entries)].filter(key => orderSelection.has(key));
       for (const watched of [true, false]) {
         add(watched ? "Mark selected watched" : "Mark selected unwatched", () => {
-          bulkProgress(getWatchedOrderSet, saveWatchedOrderSet, keys, watched, render);
+          bulkProgress(readProgress, saveWatchedOrderSet, keys, watched, render);
         }, !keys.length);
       }
     }
@@ -3290,11 +3290,13 @@
       const listEl = container.querySelector("#ch-inst-list");
       const allEntries = getEntries(activeItem);
       const showsMap = getAllShowsMap();
-      const watched = getWatchedOrderSet(activeItem.id);
+      const keyForFilm = film => installmentProgressKey(activeInstallmentBranch, film);
+      const readProgress = () => getInstallmentProgress(activeItem);
+      const watched = readProgress();
       const installmentToolbar = container.querySelector(".inst-toolbar");
       undoProgressButton(installmentToolbar, renderInstallments);
       appendOrderSelection(installmentToolbar, renderInstallments,
-        films.filter(film => !isLocked(film)).map(installmentKey));
+        films.filter(film => !isLocked(film)).map(keyForFilm), readProgress);
 
       films.forEach((film, i) => {
         const position = film.position ?? film.number;
@@ -3324,7 +3326,7 @@
         card.innerHTML = `
           ${coverSrc ? `<div class="inst-film-cover-wrap"><img class="inst-film-cover" src="${esc(coverSrc)}" alt="${esc(film.title || "Film poster")}" loading="lazy" /></div>` : ""}
           <div class="inst-film-body">
-            ${!isLocked(film) ? `<button type="button" class="util-btn inst-watch-through">${watched.has(installmentKey(film)) ? "Watched · Mark through here" : "Mark through here"}</button>` : ""}
+            ${!isLocked(film) ? '<div class="watch-progress-actions"></div>' : ""}
             <div class="ep-card-head">
               <div class="ep-card-meta">
                 <span class="card-type-pill">${esc(numLabel)}</span>
@@ -3356,11 +3358,12 @@
           });
         });
 
-        if (!isLocked(film)) appendOrderCheckbox(card, installmentKey(film), renderInstallments);
-        card.querySelector(".inst-watch-through")?.addEventListener("click", () => {
-          const keys = films.slice(0, i + 1).filter(entry => !isLocked(entry)).map(installmentKey);
-          bulkProgress(getWatchedOrderSet, saveWatchedOrderSet, keys, true, renderInstallments);
-        });
+        if (!isLocked(film)) {
+          const key = keyForFilm(film);
+          appendOrderCheckbox(card, key, renderInstallments);
+          appendWatchProgressActions(card.querySelector(".watch-progress-actions"), film.title, key,
+            films.slice(0, i + 1).filter(entry => !isLocked(entry)).map(keyForFilm), watched, readProgress, renderInstallments);
+        }
         const openArchiveBtn = card.querySelector(".inst-open-archive-btn");
         if (openArchiveBtn && linkedShow) {
           openArchiveBtn.addEventListener("click", (e) => {
@@ -3662,13 +3665,51 @@
     }
 
     const installmentKey = film => String(film.id || film.linkedItemId || film.title + ":" + (film.year || film.releaseDate || ""));
+    const installmentProgressKey = (branchId, film) => JSON.stringify([branchId, installmentKey(film)]);
+    function getInstallmentProgress(item) {
+      const progress = getWatchedOrderSet(item.id);
+      const legacy = new Set(progress);
+      (item.installments || []).forEach((branch, index) => {
+        const id = installmentBranchId(branch, index);
+        (branch.films || []).forEach(film => {
+          const key = installmentKey(film);
+          if (legacy.has(key)) {
+            progress.delete(key);
+            progress.add(installmentProgressKey(id, film));
+          }
+        });
+      });
+      return progress;
+    }
     const installmentBranchId = (branch, index) => String(branch.branchId || branch.branch || branch.id || branch.label || branch.title || index);
+
+    function appendWatchProgressActions(container, title, key, throughKeys, progress, read, render) {
+      const addToggle = (keys, on, action, svg) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "util-btn board-watch-through";
+        button.setAttribute("aria-label", `${action} · ${title || "Title"}`);
+        button.setAttribute("aria-pressed", String(on));
+        button.title = action;
+        button.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${svg}</svg>`;
+        button.onclick = () => bulkProgress(read, saveWatchedOrderSet, keys, !on, render);
+        container.append(button);
+      };
+      const watched = progress.has(key);
+      const through = throughKeys.every(id => progress.has(id));
+      addToggle([key], watched, watched ? "Unmark this title" : "Mark this title watched",
+        watched ? '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>' : '<rect x="4" y="4" width="16" height="16" rx="3"/>');
+      addToggle(throughKeys, through, through ? "Unmark through this title" : "Mark watched through this title",
+        '<path d="m3 12 4 4 8-9m-3 8 2 2 7-9"/><path d="M4 21h16"/>');
+    }
 
     function renderBoardWatch() {
       const panel = $("ch-board-watch-panel");
       const branches = activeItem.installments || [];
       const order = activeItem.watchOrder || [];
-      const watched = getWatchedOrderSet(activeItem.id);
+      const item = activeItem;
+      const readProgress = branches.length ? () => getInstallmentProgress(item) : getWatchedOrderSet;
+      const watched = readProgress(item.id);
       const nativeKey = (entry, index) => String(entry.id || entry.order || index + 1);
       const lanes = branches.length
         ? branches.map((branch, index) => ({ id: installmentBranchId(branch, index), label: branch.label || branch.title, films: branch.films || [] }))
@@ -3689,7 +3730,7 @@
       const toolbar = panel.querySelector(".board-watch-controls");
       undoProgressButton(toolbar, renderBoardWatch);
       appendOrderSelection(toolbar, renderBoardWatch, visible.flatMap(lane => lane.films
-        .flatMap((entry, index) => isLocked(entry) ? [] : [branches.length ? installmentKey(entry) : nativeKey(entry, index)])));
+        .flatMap((entry, index) => isLocked(entry) ? [] : [branches.length ? installmentProgressKey(lane.id, entry) : nativeKey(entry, index)])), readProgress);
       const output = panel.querySelector(".board-watch-lanes");
       const canvas = panel.querySelector(".board-watch-canvas");
       const addViewAction = (label, action) => {
@@ -3900,17 +3941,18 @@
       });
       const shared = visible.find(lane => lane.films.length && (startingKeys.get(installmentKey(lane.films[0])) || 0) > 1);
       if (shared) output.classList.add("has-shared-start");
-      const makeCard = (lane, index) => {
+      const makeCard = (lane, index, sharedStart = false) => {
         const item = lane.films[index];
-        const keyFor = branches.length ? installmentKey : nativeKey;
+        const keyFor = branches.length ? film => installmentProgressKey(lane.id, film) : nativeKey;
         const key = keyFor(item, index);
+        const cardKey = sharedStart ? installmentKey(item) : key;
         const locked = isLocked(item);
         const card = document.createElement("article");
         let dragged = false;
         card.className = "board-watch-card";
         if (locked) card.dataset.locked = "true";
         else {
-          const positionKey = `${lane.id}:${key}`;
+          const positionKey = `${lane.id}:${branches.length ? installmentKey(item) : key}`;
           const saved = positions[positionKey] || { x: 0, y: 0 };
           const move = (x, y) => {
             positions[positionKey] = { x, y };
@@ -3960,11 +4002,11 @@
         }
         const label = locked ? "Spoiler Guard locked" : item.title || "Untitled";
         const cover = locked ? "" : item.image || item.coverImage;
-        const watchedLabel = watched.has(key) ? " · Watched" : "";
+        const watchedLabel = !sharedStart && watched.has(key) ? " · Watched" : "";
         card.innerHTML = `${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : ""}
-          <button class="util-btn board-watch-open" ${locked ? "disabled" : ""} aria-pressed="${boardWatchSelection === key}">
+          <button class="util-btn board-watch-open" ${locked ? "disabled" : ""} aria-pressed="${boardWatchSelection === cardKey}">
             ${pad2(index + 1)} · ${esc(label)}${watchedLabel}</button>
-          ${locked ? "" : '<button type="button" class="util-btn board-watch-through"></button>'}`;
+          ${locked ? "" : sharedStart ? '<small class="watch-shared-progress">Choose a continuity to log progress</small>' : '<div class="watch-progress-actions"></div>'}`;
         const open = card.querySelector(".board-watch-open");
         if (!locked) card.onclick = event => {
           if (!event.target.closest("button, input, label, a")) activateCard(event);
@@ -3972,7 +4014,7 @@
         open.onclick = activateCard;
         function activateCard(event) {
           if (dragged && event.detail > 0) return;
-          boardWatchSelection = key;
+          boardWatchSelection = cardKey;
           selectedCard = card;
           highlight(card);
           card.querySelector(".board-watch-open").setAttribute("aria-pressed", "true");
@@ -3984,25 +4026,16 @@
           const safe = lane.films.filter(film => !isLocked(film));
           openFilmModal(safe, safe.indexOf(item), lane.label);
         }
-        if (!locked && boardWatchSelection === key && !selectedCard) selectedCard = card;
-        if (!locked) appendOrderCheckbox(card, key, renderBoardWatch);
+        if (!locked && boardWatchSelection === cardKey && !selectedCard) selectedCard = card;
+        if (!locked && !sharedStart) appendOrderCheckbox(card, key, renderBoardWatch);
         const keys = lane.films.slice(0, index + 1).flatMap((entry, i) => isLocked(entry) ? [] : [keyFor(entry, i)]);
-        const toggle = card.querySelector(".board-watch-through");
-        if (toggle) {
-          const count = keys.filter(id => watched.has(id)).length;
-          const allWatched = count === keys.length;
-          const label = allWatched ? "Unmark through here" : "Mark through here";
-          toggle.setAttribute("aria-label", `${label} · ${item.title || "Viewing order"}`);
-          toggle.setAttribute("aria-pressed", allWatched ? "true" : count ? "mixed" : "false");
-          toggle.title = label;
-          toggle.innerHTML = allWatched ? "&#10003;" : count ? "&#8722;" : "&#9675;";
-          toggle.onclick = () => bulkProgress(getWatchedOrderSet, saveWatchedOrderSet, keys, !allWatched, renderBoardWatch);
-        }
+        const actions = card.querySelector(".watch-progress-actions");
+        if (actions) appendWatchProgressActions(actions, item.title, key, keys, watched, readProgress, renderBoardWatch);
         return card;
       };
       let sharedCard;
       if (shared) {
-        const start = sharedCard = makeCard(shared, 0);
+        const start = sharedCard = makeCard(shared, 0, true);
         start.classList.add("board-watch-shared");
         output.append(start);
       }
