@@ -216,7 +216,7 @@
                   <button class="util-btn board-zoom-reset" id="ch-board-zoom-reset" title="Zoom all the way back out / Fit all nodes (0)">FIT ALL</button>
                 </div>
                 <button class="util-btn hidden" type="button" id="ch-board-watch-mode" aria-pressed="false">Watch Order</button>
-                <button class="util-btn" type="button" id="ch-board-neighbors" aria-pressed="false">Connections only</button>
+                <button class="util-btn" type="button" id="ch-board-neighbors" aria-keyshortcuts="C" aria-pressed="false" title="Toggle connections only (C)">Connections only · C</button>
                 <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" title="Toggle Full-Screen Conspiracy Board (Desktop)">&#x26F6; FULL SCREEN</button>
               </div>
             </div>
@@ -484,6 +484,7 @@
             <div class="shortcut-row"><span>Board: Focus / Unfocus Card</span><span><kbd>F</kbd></span></div>
             <div class="shortcut-row"><span>Board: Zoom In / Out / Fit All</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
             <div class="shortcut-row"><span>Pin / Unpin Open or Focused Board Dossier</span><span><kbd>P</kbd></span></div>
+            <div class="shortcut-row"><span>Board: Toggle Connections Only</span><span><kbd>C</kbd></span></div>
             <div class="shortcut-row"><span>Board: Toggle Pinned Filter</span><span><kbd>Shift+P</kbd></span></div>
             <div class="shortcut-row"><span>Board: Toggle Full Screen</span><span><kbd>M</kbd></span></div>
             <div class="shortcut-row"><span>Focus Search Bar</span><span><kbd>/</kbd></span></div>
@@ -4286,7 +4287,7 @@
       const visibleNode = entry => !boardNeighbors || (!isLocked(entry) && neighbors.has(entry.id));
       const neighborsButton = $("ch-board-neighbors");
       neighborsButton.disabled = !boardNeighbors && !entries.some(entry => !isLocked(entry));
-      neighborsButton.textContent = boardNeighbors ? "Show full board" : "Connections only";
+      neighborsButton.textContent = boardNeighbors ? "Show full board · C" : "Connections only · C";
       neighborsButton.setAttribute("aria-pressed", String(Boolean(boardNeighbors)));
       const nodeCount = `${pad2(entries.filter(visibleNode).length)} NODES`;
       $("ch-counter").textContent = nodeCount;
@@ -6013,6 +6014,15 @@
       }
 
       const lowerKey = e.key.toLowerCase();
+      if (viewMode === "board" && lowerKey === "c" && !modalVisible && !e.repeat && !e.shiftKey &&
+          !e.defaultPrevented && !e.target.isContentEditable && !document.querySelector("dialog[open]")) {
+        const neighborsButton = $("ch-board-neighbors");
+        if (!neighborsButton.disabled && neighborsButton.getClientRects().length) {
+          e.preventDefault();
+          neighborsButton.click();
+        }
+        return;
+      }
       if (lowerKey === "p" && !e.repeat && !e.defaultPrevented && !e.target.isContentEditable &&
           activeItem) {
         if (e.shiftKey && viewMode === "board") {
