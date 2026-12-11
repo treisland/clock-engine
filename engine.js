@@ -547,6 +547,9 @@
     let currentCategory = "all";
     let currentSector = "all";
     let gateValue = cfg.gateDefault || (cfg.gateMode === "signal" ? 1 : 99);
+    let manualSpoilerValue = cfg.gateOptions?.length && cfg.gateOptions.every((option) => Number(option.value) <= gateValue)
+      ? Infinity
+      : gateValue;
     let searchQuery = "";
     let viewMode = "carousel";
     let filteredEntries = [];
@@ -980,6 +983,61 @@
     function setSyncSpoiler(on) {
       try { localStorage.setItem(`${prefix}_sync_spoiler`, on ? "1" : "0"); } catch {}
     }
+    function usesSeasonSpoilers(item) {
+      return item?.medium !== "film" && item?.medium !== "universe";
+    }
+
+    function spoilerRequirement(level) {
+      return `${usesSeasonSpoilers(activeItem) ? "Season" : "Level"} ${level}+`;
+    }
+
+    function getSpoilerOptions(item) {
+      const seasonal = usesSeasonSpoilers(item);
+      const levels = new Set([1]);
+      const addLevel = (value) => {
+        if (Number.isInteger(value) && value > 0) levels.add(value);
+      };
+      if (seasonal) {
+        (item.seasons || []).forEach((season) => addLevel(season.season || season.number || 1));
+      }
+      getEntries(item).forEach((entry) => {
+        [entry, ...(entry.variants || [])].forEach((version) => {
+          addLevel(version.minSeason);
+          (version.lens || []).forEach((card) => addLevel(card.minSeason));
+        });
+      });
+
+      return Array.from(levels).sort((a, b) => b - a).map((value, index) => ({
+        value,
+        label: index === 0
+          ? `SPOILERS: ALL ${seasonal ? "SEASONS" : "LEVELS"}`
+          : `SPOILER GUARD: THRU ${seasonal ? "S" : "LEVEL "}${value}`,
+      }));
+    }
+
+    function populateGateOptions(select, options) {
+      select.replaceChildren(...options.map(({ value, label }) => new Option(label, String(value))));
+    }
+
+    function setSpoilerLevel(value) {
+      const select = $("ch-gate-select");
+      const levels = Array.from(select?.options || [], (option) => Number(option.value));
+      const allowedLevels = levels.filter((level) => level <= value);
+      gateValue = allowedLevels.length ? Math.max(...allowedLevels) : levels.length ? Math.min(...levels) : value;
+      if (select) select.value = String(gateValue);
+    }
+
+    function refreshSpoilerGuard(item) {
+      const select = $("ch-gate-select");
+      if (cfg.gateMode !== "spoiler" || !select) return;
+      const options = ["tv", "film", "universe"].includes(item.medium)
+        ? getSpoilerOptions(item)
+        : cfg.gateOptions || [];
+      populateGateOptions(select, options);
+      select.classList.toggle("hidden", options.length === 1);
+      setSpoilerLevel(manualSpoilerValue);
+    }
+
     function syncSpoilerFromWatched() {
       if (!activeItem || cfg.gateMode !== "spoiler" || !getSyncSpoiler()) return;
       const watched = getWatchedEpisodesSet(activeItem.id);
@@ -992,29 +1050,19 @@
           if (watched.has(code) && sNum > maxSeason) maxSeason = sNum;
         });
       });
-      gateValue = maxSeason;
-      const gs = $("ch-gate-select");
-      if (gs) {
-        if (!gs.querySelector(`option[value="${maxSeason}"]`)) {
-          const opts = Array.from(gs.options).map((o) => Number(o.value)).filter((n) => !Number.isNaN(n));
-          const closest = opts.reduce((prev, curr) => (curr <= maxSeason && curr > prev ? curr : prev), opts[0] || maxSeason);
-          gateValue = closest;
-        }
-        gs.value = String(gateValue);
-      }
+      setSpoilerLevel(maxSeason);
     }
 
     if (cfg.gateMode && cfg.gateMode !== "none" && $("ch-gate-select")) {
       const gs = $("ch-gate-select");
-      (cfg.gateOptions || []).forEach((o) => {
-        const opt = document.createElement("option");
-        opt.value = String(o.value);
-        opt.textContent = o.label;
-        gs.appendChild(opt);
-      });
+      populateGateOptions(gs, cfg.gateOptions || []);
       gs.value = String(gateValue);
       gs.addEventListener("change", () => {
         gateValue = Number(gs.value);
+        if (cfg.gateMode === "spoiler") {
+          const allAllowed = Array.from(gs.options).every((option) => Number(option.value) <= gateValue);
+          manualSpoilerValue = allAllowed ? Infinity : gateValue;
+        }
         if (hubHomeActive) renderDirectory();
         if (cfg.gateMode === "signal") applyFilters();
         else renderCurrentView();
@@ -3171,7 +3219,7 @@
         card.className = `dossier-card${locked ? " is-spoiled" : ""}`;
         card.dataset.accent = d.accent;
         card.setAttribute("tabindex", "0");
-        const lockHtml = locked ? `<div class="spoiler-lock"><span>[REDACTED // SEASON ${d.minSeason} SPOILER]</span><small>Raise Spoiler Guard to unlock</small></div>` : "";
+        const lockHtml = locked ? `<div class="spoiler-lock"><span>[REDACTED // ${spoilerRequirement(d.minSeason).toUpperCase()} SPOILER]</span><small>Raise Spoiler Guard to unlock</small></div>` : "";
         const imgPosStyle = d.imagePos ? ` style="object-position:${d.imagePos}"` : "";
         const imgHtml = d.image ? `<img class="card-promo-img" src="${d.image}" alt="${d.title}" loading="lazy"${imgPosStyle} onerror="this.style.display='none'" />` : "";
         const variantHtml = raw.variants && raw.variants.length
@@ -3242,7 +3290,7 @@
             <div class="timeline-info">
               <span class="timeline-date-tag">${d.timelineDate} // ${d.categoryLabel}</span>
               <h3 class="card-title">${locked ? "[REDACTED SPOILER]" : d.title}</h3>
-              <p class="card-subtitle">${locked ? `Requires Season ${d.minSeason}+` : d.subtitle}</p>
+              <p class="card-subtitle">${locked ? `Requires ${spoilerRequirement(d.minSeason)}` : d.subtitle}</p>
               <p class="card-summary">${locked ? "Adjust Spoiler Guard above to view." : d.summary}</p>
             </div>
           </article>`;
@@ -3609,7 +3657,7 @@
           <div class="board-node-thumb">${thumbHtml}</div>
           <div class="board-node-meta">
             <span class="board-node-title">${locked ? "[REDACTED]" : d.title}</span>
-            <span class="board-node-sub">${locked ? `Season ${d.minSeason}+` : d.categoryLabel}</span>
+            <span class="board-node-sub">${locked ? spoilerRequirement(d.minSeason) : d.categoryLabel}</span>
           </div>
         `;
 
@@ -3856,11 +3904,11 @@
         const era = { ...raw, ...variant };
         button.disabled = isLocked(era);
         button.textContent = button.disabled
-          ? `${variant.label} · SEASON ${era.minSeason}+`
+          ? `${variant.label} · ${spoilerRequirement(era.minSeason).toUpperCase()}`
           : variant.label;
         button.dataset.variant = variant.id;
         button.setAttribute("aria-pressed", String(selected));
-        if (button.disabled) button.title = `Spoiler Guard: requires Season ${era.minSeason} or later`;
+        if (button.disabled) button.title = `Spoiler Guard: requires ${spoilerRequirement(era.minSeason)}`;
         button.addEventListener("click", () => {
           if (selected) return;
           selectedVariants[raw.id] = variant.id;
@@ -4070,7 +4118,7 @@
             <div class="lens-cards-grid">
               ${unlockedLens.map((c, idx) => {
                 const acc = ["emerald", "crimson", "gold"].includes(c.accent) ? c.accent : "emerald";
-                const sBadge = c.minSeason ? `<span class="meta-badge">S${c.minSeason}</span>` : "";
+                const sBadge = c.minSeason ? `<span class="meta-badge">${usesSeasonSpoilers(activeItem) ? "S" : "LEVEL "}${c.minSeason}</span>` : "";
                 return `
                   <div class="lens-card" data-accent="${acc}" style="--lens-idx:${idx}">
                     <div class="lens-card-top">
@@ -5332,6 +5380,7 @@
         else if (hasWatchOrder) epTab.textContent = item.watchOrderLabel || "WATCH ORDER";
       }
       if (!hasSeasons && !hasInstallments && !hasWatchOrder && viewMode === "episodes") syncViewMode("carousel");
+      refreshSpoilerGuard(item);
       if (hasSeasons && getSyncSpoiler()) syncSpoilerFromWatched();
 
       currentCategory = "all"; currentSector = "all"; searchQuery = ""; pinnedOnly = false;
