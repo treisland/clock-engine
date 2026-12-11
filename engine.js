@@ -988,7 +988,7 @@
     }
 
     function spoilerRequirement(level) {
-      return `${usesSeasonSpoilers(activeItem) ? "Season" : "Level"} ${level}+`;
+      return activeItem?.spoilerLabels?.[level] || `${usesSeasonSpoilers(activeItem) ? "Season" : "Level"} ${level}+`;
     }
 
     function getSpoilerOptions(item) {
@@ -998,7 +998,10 @@
         if (Number.isInteger(value) && value > 0) levels.add(value);
       };
       if (seasonal) {
-        (item.seasons || []).forEach((season) => addLevel(season.season || season.number || 1));
+        (item.seasons || []).forEach((season) => {
+          addLevel(season.season || season.number || 1);
+          (season.episodes || []).forEach((episode) => addLevel(episode.minSeason));
+        });
       }
       getEntries(item).forEach((entry) => {
         [entry, ...(entry.variants || [])].forEach((version) => {
@@ -1014,7 +1017,7 @@
 
       return Array.from(levels).sort((a, b) => b - a).map((value, index) => ({
         value,
-        label: index === 0
+        label: item.spoilerLabels?.[value] ? `SPOILER GUARD: ${item.spoilerLabels[value]}` : index === 0
           ? `SPOILERS: ALL ${seasonal ? "SEASONS" : "LEVELS"}`
           : `SPOILER GUARD: THRU ${seasonal ? "S" : "LEVEL "}${value}`,
       }));
@@ -1052,7 +1055,7 @@
         (sObj.episodes || []).forEach((ep, i) => {
           const epNum = ep.episode || ep.number || (i + 1);
           const code = ep.code || `S${pad2(sNum)}E${pad2(epNum)}`;
-          if (watched.has(code) && sNum > maxSeason) maxSeason = sNum;
+          if (watched.has(code)) maxSeason = Math.max(maxSeason, sNum, ep.minSeason || 1);
         });
       });
       setSpoilerLevel(maxSeason);
@@ -2736,7 +2739,6 @@
         return watchedSet.has(code);
       }).length;
       const pct = episodes.length ? Math.round((watchedInSeason / episodes.length) * 100) : 0;
-      const isSeasonSpoiled = cfg.gateMode === "spoiler" && sNum > gateValue;
 
       $("ch-counter").textContent = `${pad2(episodes.length)} EPISODES`;
 
@@ -2745,7 +2747,9 @@
         return `<button type="button" class="util-btn ep-season-tab${num === sNum ? " active" : ""}" data-season="${num}">S${num}</button>`;
       }).join("");
 
+      const viewingGuide = activeItem.viewingGuide || [];
       container.innerHTML = `
+        ${viewingGuide.length ? `<details class="ep-card"><summary>WATCH ORDER &amp; EDITION NOTES</summary><ol>${viewingGuide.map(({ title, note }) => `<li><strong>${esc(title)}</strong> — ${esc(note)}</li>`).join("")}</ol></details>` : ""}
         <div class="ep-toolbar">
           <div class="view-toggle ep-season-tabs" role="tablist" aria-label="Seasons">${tabsHtml}</div>
           <div class="ep-progress-wrap">
@@ -2789,12 +2793,13 @@
         const airTs = airDate ? new Date(airDate).getTime() : NaN;
         const isFuture = Number.isFinite(airTs) && airTs > now;
         const summaryText = ep.summary || ep.synopsis || "";
+        const isEpisodeSpoiled = isLocked({ minSeason: Math.max(sNum, ep.minSeason || 1) });
         const dossierIds = Array.isArray(ep.dossiers) ? ep.dossiers : [];
 
         const card = document.createElement("article");
-        card.className = `ep-card${isWatched ? " is-watched" : ""}${isSeasonSpoiled ? " is-spoiled" : ""}`;
+        card.className = `ep-card${isWatched ? " is-watched" : ""}${isEpisodeSpoiled ? " is-spoiled" : ""}`;
 
-        const chipsHtml = !isSeasonSpoiled && dossierIds.length
+        const chipsHtml = !isEpisodeSpoiled && dossierIds.length
           ? `<div class="ep-dossiers">${dossierIds.map((did) => {
               const target = allEntries.find((x) => x.id === did);
               if (!target || isLocked(resolveEntry(target))) return "";
@@ -2811,8 +2816,8 @@
             </div>
             <button type="button" class="util-btn ep-watch-btn${isWatched ? " active" : ""}" aria-pressed="${isWatched}">${isWatched ? "&#10003; WATCHED" : "MARK WATCHED"}</button>
           </div>
-          <h3 class="ep-card-title">${isSeasonSpoiled ? "[REDACTED — SPOILER GUARD]" : esc(ep.title || `Episode ${epNum}`)}</h3>
-          <p class="ep-card-summary">${isSeasonSpoiled ? "[REDACTED — SPOILER GUARD]" : esc(summaryText)}</p>
+          <h3 class="ep-card-title">${isEpisodeSpoiled ? "[REDACTED — SPOILER GUARD]" : esc(ep.title || `Episode ${epNum}`)}</h3>
+          <p class="ep-card-summary">${isEpisodeSpoiled ? "[REDACTED — SPOILER GUARD]" : esc(summaryText)}</p>
           ${chipsHtml}
         `;
 
