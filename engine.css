@@ -3690,6 +3690,13 @@ body.board-fullscreen-open {
 .board-expand-connections { position: absolute; bottom: .15rem; right: .15rem; z-index: 2; }
 .ep-toolbar { flex-wrap: wrap; }
 
+.credits-lens { margin-block: 1rem; padding: .8rem; border: 1px solid var(--border-dim, #424853); border-radius: .65rem; }
+.credits-lens summary { cursor: pointer; font-weight: 700; }
+.credits-lens-card { margin-top: .75rem; padding: .7rem 0 0; border-top: 1px solid var(--border-dim, #424853); }
+.credits-lens-card h3 { font-size: 1rem; margin: 0 0 .35rem; }
+.credits-lens-card p { margin: 0 0 .55rem; }
+.credits-lens-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.credit-source { color: inherit; text-decoration: underline; text-underline-offset: .2em; }
 .board-watch-controls { flex-wrap: wrap; margin-bottom: 0; }
 .board-watch-canvas { height: min(72vh, 800px); }
 .board-view.is-fullscreen .board-watch-panel { flex: 1; }

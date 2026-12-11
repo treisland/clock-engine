@@ -1247,6 +1247,64 @@
       return CREDIT_SECTIONS.some((sec) => Array.isArray(item.credits[sec.key]) && item.credits[sec.key].length > 0);
     }
 
+    function creditIsVisible(item, credit) {
+      const dossier = credit.dossierId && getEntries(item).find(entry => entry.id === credit.dossierId);
+      const variant = dossier?.variants?.find(entry => entry.id === credit.variantId);
+      const season = item.seasons?.find(entry => (entry.season || entry.number) === credit.season);
+      const episode = season?.episodes?.find((entry, index) => (entry.episode || entry.number || index + 1) === credit.episode);
+      return !isLocked({ minSeason: Math.max(
+        credit.minSeason || 1, dossier?.minSeason || 1, variant?.minSeason || 1,
+        episode?.minSeason || credit.season || 1
+      ) });
+    }
+
+    function sourceLink(url, label) {
+      if (typeof url !== "string" || !/^https:\/\//i.test(url)) return "";
+      return `<a class="credit-source" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} &nearr;</a>`;
+    }
+
+    function renderCreditsLens(person) {
+      const items = getAllShowsMap();
+      const cards = (person.creditsLens || []).filter(card =>
+        items[card.showId] && creditIsVisible(items[card.showId], card) && sourceLink(card.source, "Credit source")
+      );
+      if (!cards.length) return "";
+      return `<details class="credits-lens">
+        <summary>Credits Lens</summary>
+        ${cards.map(card => `<article class="credits-lens-card">
+          <h3>${esc(card.title)}</h3>
+          <p>${esc(card.summary)}</p>
+          <div class="credits-lens-actions">
+            ${sourceLink(card.source, "Credit source")}
+            ${card.dossierId ? `<button class="connection-chip" type="button" data-lens-show="${esc(card.showId)}"
+              data-lens-dossier="${esc(card.dossierId)}" data-lens-variant="${esc(card.variantId || "")}">Open dossier</button>` : ""}
+            ${card.season ? `<button class="connection-chip" type="button" data-lens-show="${esc(card.showId)}"
+              data-lens-season="${esc(card.season)}" data-lens-episode="${esc(card.episode || "")}">${card.episode ? "View episode" : "View episodes"}</button>` : ""}
+          </div>
+        </article>`).join("")}
+      </details>`;
+    }
+
+    function bindCreditsLens(container) {
+      container.querySelectorAll("[data-lens-show]").forEach(button => {
+        button.onclick = () => {
+          const { lensShow, lensDossier, lensVariant, lensSeason, lensEpisode } = button.dataset;
+          closePersonModal();
+          closeCreditsModal();
+          if (lensDossier) {
+            openShowAndDossier(lensShow, lensDossier, lensVariant);
+          } else if (lensSeason) {
+            loadItem(lensShow, false, lensShow !== activeItem?.id);
+            if (selectEpisodeSeason(Number(lensSeason)) && lensEpisode) {
+              const episode = $("ch-episodes").querySelector(`[data-episode-number="${CSS.escape(lensEpisode)}"]`);
+              episode?.scrollIntoView({ block: "nearest" });
+              episode?.focus({ preventScroll: true });
+            }
+          }
+        };
+      });
+    }
+
     function getPersonCredits(personId) {
       if (!personId) return [];
       const out = [];
@@ -1256,10 +1314,7 @@
           const list = Array.isArray(item.credits[sec.key]) ? item.credits[sec.key] : [];
           list.forEach((entry) => {
             if (entry && entry.personId === personId) {
-              const dossier = entry.dossierId && getEntries(item).find(d => d.id === entry.dossierId);
-              const variant = dossier?.variants?.find(v => v.id === entry.variantId);
-              const target = { ...dossier, ...variant, minSeason: Math.max(dossier?.minSeason || 1, variant?.minSeason || 1, entry.minSeason || 1) };
-              if (isLocked(target)) return;
+              if (!creditIsVisible(item, entry)) return;
               out.push({
                 showId: item.id || showId,
                 showTitle: item.title || showId,
@@ -1353,12 +1408,14 @@
             </div>
           </div>
         </div>
-        ${person.bio ? `<p class="person-bio">${esc(person.bio)}</p>` : ""}
+        ${person.bio ? `<p class="person-bio">${esc(person.bio)}</p>${sourceLink(person.bioSource, "Bio source")}` : ""}
         <div class="person-credits-section">
           <span class="intel-label">CREDITED ARCHIVES (${credits.length})</span>
           ${creditsHtml}
         </div>
+        ${renderCreditsLens(person)}
       `;
+      bindCreditsLens(body);
 
       const followBtn = body.querySelector("#ch-person-follow-btn");
       if (followBtn) {
@@ -1406,7 +1463,7 @@
       const entries = getEntries(activeItem);
 
       const sectionsHtml = CREDIT_SECTIONS.map((sec) => {
-        const list = Array.isArray(credits[sec.key]) ? credits[sec.key] : [];
+        const list = Array.isArray(credits[sec.key]) ? credits[sec.key].filter(entry => creditIsVisible(activeItem, entry)) : [];
         if (!list.length) return "";
         const itemsHtml = list
           .map((entry) => {
@@ -1540,11 +1597,15 @@
       return c.trailerUrl || c.trailerId || (item && (item.trailerUrl || item.trailerId)) || null;
     }
 
-    function openShowAndDossier(showId, cardId) {
+    function openShowAndDossier(showId, cardId, variantId) {
       loadItem(showId, false, hubHomeActive);
       if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
       const target = getEntries(activeItem).find((x) => x.id === cardId);
       if (!target) return;
+      if (variantId && target.variants?.some(variant => variant.id === variantId) &&
+          creditIsVisible(activeItem, { dossierId: cardId, variantId })) {
+        selectedVariants[cardId] = variantId;
+      }
       if (isLocked(resolveEntry(target))) {
         showToast("DOSSIER REDACTED BY SPOILER GUARD");
         return;
@@ -2921,6 +2982,8 @@
         const dossierIds = Array.isArray(ep.dossiers) ? ep.dossiers : [];
 
         const card = document.createElement("article");
+        card.dataset.episodeNumber = String(epNum);
+        card.tabIndex = -1;
         card.className = `ep-card${isWatched ? " is-watched" : ""}${isEpisodeSpoiled ? " is-spoiled" : ""}`;
 
         const chipsHtml = !isEpisodeSpoiled && dossierIds.length
@@ -4679,11 +4742,12 @@
         <div class="modal-title-row">
           <div><h2 class="modal-title modal-back-name">${esc(person.name)}</h2><p class="modal-subtitle">${esc(subtitle)}</p></div>
         </div>
-        ${person.bio ? `<p class="modal-briefing">${esc(person.bio)}</p>` : ""}
+        ${person.bio ? `<p class="modal-briefing">${esc(person.bio)}</p>${sourceLink(person.bioSource, "Bio source")}` : ""}
         ${otherCredits.length ? `<div class="modal-panel">
           <span class="intel-label">ALSO CREDITED IN</span>
           <div class="chip-row">${otherCredits.map((title) => `<span class="chapter-chip">${esc(title)}</span>`).join("")}</div>
         </div>` : ""}
+        ${renderCreditsLens(person)}
         <div class="modal-actions-bar">
           <div class="modal-nav-group">
             <button type="button" class="util-btn person-follow-btn${isFollowing ? " is-following" : ""}" id="ch-m-flip-follow" data-person-id="${esc(person.id)}" aria-pressed="${isFollowing}">${isFollowing ? "&#9733; FOLLOWING" : "&#9734; FOLLOW"}</button>
@@ -4691,6 +4755,8 @@
           </div>
         </div>
       `;
+
+      bindCreditsLens(bodyEl);
 
       $("ch-m-flip-follow").addEventListener("click", () => toggleFollowPerson(person.id));
       $("ch-m-flip-profile").addEventListener("click", () => openPersonModal(person.id));
