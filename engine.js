@@ -3114,8 +3114,9 @@
       const showsMap = getAllShowsMap();
 
       films.forEach((film, i) => {
-        const numLabel = film.number != null
-          ? (typeof film.number === "number" ? `#${pad2(film.number)}` : String(film.number))
+        const position = film.position ?? film.number;
+        const numLabel = position != null
+          ? (typeof position === "number" ? `#${pad2(position)}` : String(position))
           : `#${pad2(i + 1)}`;
         const mediumLabel = getInstallmentMediumLabel(film.medium);
         const linkedShow = film.linkedItemId ? showsMap[film.linkedItemId] : null;
@@ -4230,8 +4231,9 @@
         if (flipInnerEl) flipInnerEl.classList.remove("is-portrait-modal");
       }
 
-      const numLabel = film.number != null
-        ? (typeof film.number === "number" ? `#${pad2(film.number)}` : String(film.number))
+      const position = film.position ?? film.number;
+      const numLabel = position != null
+        ? (typeof position === "number" ? `#${pad2(position)}` : String(position))
         : `#${pad2(safeIdx + 1)}`;
 
       $("ch-m-cat").textContent = filmModalState.branchTitle;
