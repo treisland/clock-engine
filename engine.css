@@ -3508,7 +3508,18 @@ body.board-fullscreen-open {
 .modal-cast-avatar img {
   position: absolute;
   inset: 0;
-  object-fit: contain;
+  object-fit: cover;
+  object-position: center 12%;
+}
+
+@media (min-width: 721px) {
+  .modal-backdrop:not(.is-side-drawer) .modal-card-back.is-portrait-modal {
+    display: grid;
+  }
+
+  .modal-card-back.is-portrait-modal .modal-title-row {
+    padding-right: 0;
+  }
 }
 
 .modal-cast-avatar .person-monogram {

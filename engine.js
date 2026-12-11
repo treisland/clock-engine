@@ -404,7 +404,7 @@
                   </div>
                 </div>
               </div>
-              <div class="modal-card modal-card-back" id="ch-modal-back" aria-hidden="true" inert>
+              <div class="modal-card modal-card-back is-portrait-modal" id="ch-modal-back" aria-hidden="true" inert>
                 <div class="modal-hero modal-cast-hero">
                   <div id="ch-m-cast-portrait" class="modal-cast-portrait"></div>
                   <div class="card-media-scrim" aria-hidden="true"></div>
