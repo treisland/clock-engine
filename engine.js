@@ -172,7 +172,7 @@
 
         <section class="carousel-section" aria-label="Dossiers">
           <div class="carousel-toolbar">
-            <div class="filter-pills" id="ch-filter-pills" role="tablist"></div>
+            <div class="filter-pills" id="ch-filter-pills" role="group" aria-label="Dossier categories"></div>
             <div class="toolbar-right">
               <input type="search" id="ch-search" class="search-input" placeholder="${cfg.searchPlaceholder || "Search... ( / )"}" aria-label="Search" />
               <select id="ch-sector-select" class="hud-select compact" aria-label="Filter by zone"></select>
@@ -226,8 +226,24 @@
               <button type="button" class="util-btn board-layout-pill" data-layout="ring">RING</button>
               <button type="button" class="util-btn board-reset-pos-btn hidden" id="ch-board-reset-pos" title="Reset custom dragged node positions for this layout">RESET LAYOUT</button>
             </div>
+            <div class="board-filters" role="group" aria-label="Dossier filters">
+              <div class="board-filter-row">
+                <div class="filter-pills" id="ch-board-filter-pills" role="group" aria-label="Dossier categories"></div>
+                <button class="util-btn" type="button" id="ch-board-pinned" aria-pressed="false" title="Show pinned entries">&#9733; PINNED <span class="count-badge" id="ch-board-pinned-count">0</span></button>
+                <span class="mono-label board-filter-count" id="ch-board-filter-count" role="status"></span>
+              </div>
+              <div class="board-filter-context hidden" id="ch-board-filter-context">
+                <button class="util-btn hidden" type="button" id="ch-board-clear-search"></button>
+                <button class="util-btn hidden" type="button" id="ch-board-clear-sector"></button>
+                <button class="util-btn hidden" type="button" id="ch-board-clear-signal"></button>
+              </div>
+            </div>
             <div class="board-branch-bar hidden" id="ch-board-branch-bar" role="group" aria-label="Continuity branches"></div>
             <div class="board-canvas" id="ch-board-canvas">
+              <div class="board-empty hidden" id="ch-board-empty">
+                <p id="ch-board-empty-message"></p>
+                <button class="util-btn hidden" type="button" id="ch-board-show-pins">SHOW ALL PINS</button>
+              </div>
               <div class="board-surface" id="ch-board-surface">
                 <svg class="board-strings" id="ch-board-strings" aria-hidden="true"></svg>
                 <div class="board-nodes" id="ch-board-nodes"></div>
@@ -613,8 +629,9 @@
     }
 
     function updatePinnedCount() {
-      const el = $("ch-pinned-count");
-      if (el) el.textContent = String(getPinnedSet().size);
+      const count = String(getPinnedSet().size);
+      $("ch-pinned-count").textContent = count;
+      $("ch-board-pinned-count").textContent = count;
     }
 
     function togglePin(id) {
@@ -646,11 +663,12 @@
       playTone(580, 0.04);
     });
 
-    $("ch-btn-pinned").addEventListener("click", (e) => {
-      pinnedOnly = !pinnedOnly;
-      e.currentTarget.setAttribute("aria-pressed", String(pinnedOnly));
-      applyFilters();
-      playTone(540, 0.04);
+    ["ch-btn-pinned", "ch-board-pinned"].forEach((id) => {
+      $(id).addEventListener("click", () => {
+        pinnedOnly = !pinnedOnly;
+        applyFilters();
+        playTone(540, 0.04);
+      });
     });
 
     function pad2(n) { return String(n).padStart(2, "0"); }
@@ -2456,21 +2474,24 @@
     }, 1000);
 
     function initFilters() {
-      const fp = $("ch-filter-pills");
-      fp.innerHTML = "";
       const entries = getEntries(activeItem);
-      activeItem.categories.forEach((cat) => {
-        const count = cat.id === "all" ? entries.length : entries.filter((d) => d.type === cat.id).length;
-        const btn = document.createElement("button");
-        btn.className = `filter-btn${cat.id === currentCategory ? " active" : ""}`;
-        btn.dataset.filter = cat.id;
-        btn.innerHTML = `${cat.label} <span class="count-badge">${count}</span>`;
-        btn.addEventListener("click", () => {
-          currentCategory = cat.id;
-          Array.from(fp.children).forEach((b) => b.classList.toggle("active", b === btn));
-          applyFilters(); playTone(540, 0.04);
+      ["ch-filter-pills", "ch-board-filter-pills"].forEach((id) => {
+        const group = $(id);
+        group.replaceChildren();
+        activeItem.categories.forEach((cat) => {
+          const count = cat.id === "all" ? entries.length : entries.filter((d) => d.type === cat.id).length;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "filter-btn";
+          btn.dataset.filter = cat.id;
+          btn.innerHTML = `${esc(cat.label)} <span class="count-badge">${count}</span>`;
+          btn.addEventListener("click", () => {
+            currentCategory = cat.id;
+            applyFilters();
+            playTone(540, 0.04);
+          });
+          group.appendChild(btn);
         });
-        fp.appendChild(btn);
       });
       const sf = $("ch-sector-select");
       sf.innerHTML = `<option value="all">${cfg.sectorLabel || "ALL ZONES"}</option>`;
@@ -2484,7 +2505,37 @@
       });
     }
 
+    const boardContextFilters = [
+      { id: "ch-board-clear-search", label: () => searchQuery.trim(), name: "Search", clear: () => { searchQuery = ""; $("ch-search").value = ""; } },
+      { id: "ch-board-clear-sector", label: () => currentSector === "all" ? "" : currentSector, name: "Zone", clear: () => { currentSector = "all"; $("ch-sector-select").value = "all"; } },
+      { id: "ch-board-clear-signal", label: () => cfg.gateMode === "signal" && gateValue > 1 ? String(gateValue) : "", name: "Signal", clear: () => { gateValue = 1; $("ch-gate-select").value = "1"; } },
+    ];
+
+    function syncFilterControls() {
+      ["ch-filter-pills", "ch-board-filter-pills"].forEach((id) => {
+        $(id).querySelectorAll("button").forEach((btn) => {
+          const selected = btn.dataset.filter === currentCategory;
+          btn.classList.toggle("active", selected);
+          btn.setAttribute("aria-pressed", String(selected));
+        });
+      });
+      $("ch-btn-pinned").setAttribute("aria-pressed", String(pinnedOnly));
+      $("ch-board-pinned").setAttribute("aria-pressed", String(pinnedOnly));
+
+      let hasContext = false;
+      boardContextFilters.forEach(({ id, label, name }) => {
+        const value = label();
+        const button = $(id);
+        button.classList.toggle("hidden", !value);
+        button.textContent = value ? `${name}: ${value} ×` : "";
+        button.setAttribute("aria-label", `Clear ${name.toLowerCase()} filter`);
+        hasContext ||= Boolean(value);
+      });
+      $("ch-board-filter-context").classList.toggle("hidden", !hasContext);
+    }
+
     function applyFilters() {
+      syncFilterControls();
       const q = searchQuery.trim().toLowerCase();
       const pins = getPinnedSet();
       filteredEntries = getEntries(activeItem).filter((d) => {
@@ -2506,11 +2557,23 @@
     function resetFilters() {
       currentCategory = "all"; currentSector = "all"; searchQuery = ""; pinnedOnly = false;
       $("ch-sector-select").value = "all"; $("ch-search").value = "";
-      $("ch-btn-pinned").setAttribute("aria-pressed", "false");
       if (cfg.gateMode === "signal" && $("ch-gate-select")) { gateValue = 1; $("ch-gate-select").value = "1"; }
-      Array.from($("ch-filter-pills").children).forEach((b) => b.classList.toggle("active", b.dataset.filter === "all"));
       applyFilters();
     }
+
+    boardContextFilters.forEach(({ id, clear }) => {
+      $(id).addEventListener("click", () => {
+        clear();
+        applyFilters();
+        $("ch-board-filter-pills").querySelector(".active")?.focus();
+      });
+    });
+    $("ch-board-show-pins").addEventListener("click", () => {
+      currentCategory = "all";
+      boardContextFilters.forEach(({ label, clear }) => { if (label()) clear(); });
+      applyFilters();
+      $("ch-board-pinned").focus();
+    });
 
     $("ch-sector-select").addEventListener("change", (e) => { currentSector = e.target.value; applyFilters(); });
     $("ch-search").addEventListener("input", (e) => { searchQuery = e.target.value; applyFilters(); });
@@ -3002,7 +3065,7 @@
         return;
       }
       if (epEl) epEl.classList.add("hidden");
-      const empty = filteredEntries.length === 0;
+      const empty = filteredEntries.length === 0 && !(viewMode === "board" && boardFullscreen);
       $("ch-empty").classList.toggle("hidden", !empty);
       if (empty) { $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.add("hidden"); $("ch-board").classList.add("hidden"); $("ch-counter").textContent = "00 / 00"; return; }
       if (viewMode === "carousel") {
@@ -3122,7 +3185,7 @@
         btn.innerHTML = boardFullscreen ? "&#x2715; EXIT FULL SCREEN" : "&#x26F6; FULL SCREEN";
       }
       if (viewMode === "board") {
-        requestAnimationFrame(() => renderBoard());
+        requestAnimationFrame(() => renderCurrentView());
       }
     }
 
@@ -3250,7 +3313,23 @@
       hoveredBoardIdx = null;
 
       const entries = filteredEntries.map(resolveEntry);
-      $("ch-counter").textContent = `${pad2(entries.length)} NODES`;
+      const nodeCount = `${pad2(entries.length)} NODES`;
+      $("ch-counter").textContent = nodeCount;
+      const boardCount = $("ch-board-filter-count");
+      if (boardCount.textContent !== nodeCount) boardCount.textContent = nodeCount;
+      const empty = entries.length === 0;
+      $("ch-board-empty").classList.toggle("hidden", !empty);
+      const hasPins = pinnedOnly && getPinnedSet().size > 0;
+      $("ch-board-show-pins").classList.toggle("hidden", !empty || !hasPins);
+      if (empty) {
+        $("ch-board-empty-message").textContent = pinnedOnly
+          ? hasPins
+            ? "No pinned dossiers match these filters."
+            : "No pinned dossiers yet. Open a dossier and select Pin to save it here."
+          : "No dossiers match these filters.";
+        boardPosMap = {};
+        return;
+      }
 
       const branches = activeItem && Array.isArray(activeItem.branches) ? activeItem.branches : [];
       if (activeBoardBranch && !branches.some((b) => b.id === activeBoardBranch)) {
@@ -4694,7 +4773,7 @@
 
       boardCanvasEl.addEventListener("pointerdown", (e) => {
         if (viewMode !== "board" || e.button !== 0) return;
-        if (e.target && e.target.closest && e.target.closest(".board-node")) return;
+        if (e.target && e.target.closest && e.target.closest(".board-node, .board-empty")) return;
         e.preventDefault();
         const startX = e.clientX;
         const startY = e.clientY;
@@ -4851,19 +4930,19 @@
         }
       }
 
-      if (!filteredEntries.length) return;
-
       const lowerKey = e.key.toLowerCase();
+      if (viewMode === "board" && lowerKey === "m" && window.innerWidth >= 900 && (boardFullscreen || filteredEntries.length)) {
+        e.preventDefault();
+        setBoardFullscreen(!boardFullscreen);
+        playTone(boardFullscreen ? 660 : 480, 0.05, "triangle", 0.04);
+        return;
+      }
+      if (!filteredEntries.length) return;
       if (viewMode === "board") {
+        if (e.target.closest?.(".board-filters, .board-empty") && ["Enter", " ", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
         if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomBoardAt(1.22, undefined, undefined, true); return; }
         if (e.key === "-") { e.preventDefault(); zoomBoardAt(1 / 1.22, undefined, undefined, true); return; }
         if (e.key === "0") { e.preventDefault(); resetBoardView(true); return; }
-        if (lowerKey === "m" && window.innerWidth >= 900) {
-          e.preventDefault();
-          setBoardFullscreen(!boardFullscreen);
-          playTone(boardFullscreen ? 660 : 480, 0.05, "triangle", 0.04);
-          return;
-        }
         if (lowerKey === "f") {
           e.preventDefault();
           let targetIdx = hoveredBoardIdx;
@@ -5135,7 +5214,7 @@
       if (hasSeasons && getSyncSpoiler()) syncSpoilerFromWatched();
 
       currentCategory = "all"; currentSector = "all"; searchQuery = ""; pinnedOnly = false;
-      $("ch-search").value = ""; $("ch-btn-pinned").setAttribute("aria-pressed", "false");
+      $("ch-search").value = "";
       updatePinnedCount(); initFilters(); applyFilters(); initParticles();
     }
 
