@@ -3166,6 +3166,7 @@
               <div class="ep-card-meta">
                 <span class="card-type-pill">${esc(numLabel)}</span>
                 ${mediumLabel ? `<span class="meta-badge inst-medium-badge" data-medium="${esc(String(film.medium).toLowerCase())}">${esc(mediumLabel)}</span>` : ""}
+                ${film.continuity ? `<span class="meta-badge">${esc(film.continuity)}</span>` : ""}
                 ${film.releaseDate || film.year ? `<span class="meta-badge">${esc(film.releaseDate || film.year)}</span>` : ""}
                 ${film.runtime ? `<span class="meta-badge">${esc(film.runtime)}</span>` : ""}
               </div>
