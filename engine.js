@@ -5247,8 +5247,8 @@
       let next = activeIndex + delta;
       for (let i = 0; i < filteredEntries.length; i++) {
         const candIdx = ((next % filteredEntries.length) + filteredEntries.length) % filteredEntries.length;
-        if (!isLocked(resolveEntry(filteredEntries[candIdx])) &&
-            !$("ch-board-nodes").querySelector(`[data-id="${CSS.escape(filteredEntries[candIdx].id)}"][hidden]`)) {
+        const candidate = filteredEntries[candIdx];
+        if (viewMode === "board" ? canSelectBoardEntry(candidate) : !isLocked(resolveEntry(candidate))) {
           if (viewMode === "board") activeIndex = candIdx;
           else setActiveIndex(candIdx);
           openModal(filteredEntries[candIdx], true);
@@ -5778,12 +5778,17 @@
       }
     }
 
+    function canSelectBoardEntry(entry) {
+      return !isLocked(resolveEntry(entry)) &&
+        Boolean($("ch-board-nodes").querySelector(`.board-node[data-id="${CSS.escape(entry.id)}"]:not([hidden])`));
+    }
+
     function stepBoardSelection(delta) {
       if (!filteredEntries.length) return;
       let next = activeIndex + delta;
       for (let i = 0; i < filteredEntries.length; i++) {
         const candIdx = ((next % filteredEntries.length) + filteredEntries.length) % filteredEntries.length;
-        if (!isLocked(resolveEntry(filteredEntries[candIdx]))) {
+        if (canSelectBoardEntry(filteredEntries[candIdx])) {
           activeIndex = candIdx;
           focusBoardNode(filteredEntries[candIdx].id, true);
           syncSelectedBoardNode();
@@ -5801,7 +5806,7 @@
       const step = toEnd ? -1 : 1;
       for (let i = 0; i < filteredEntries.length; i++) {
         const candIdx = start + i * step;
-        if (!isLocked(resolveEntry(filteredEntries[candIdx]))) {
+        if (canSelectBoardEntry(filteredEntries[candIdx])) {
           activeIndex = candIdx;
           focusBoardNode(filteredEntries[candIdx].id, true);
           syncSelectedBoardNode();
