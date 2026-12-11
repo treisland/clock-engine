@@ -3691,3 +3691,11 @@ body.board-fullscreen-open {
 .is-dragging .watch-drag-handle { cursor: grabbing; }
 .board-expand-connections { position: absolute; bottom: .15rem; right: .15rem; z-index: 2; }
 .ep-toolbar { flex-wrap: wrap; }
+
+.board-watch-controls { position: sticky; top: -1rem; z-index: 4; flex-wrap: wrap; padding: .55rem; background: var(--bg-void, #0b0d12); }
+
+.board-watch-panel { max-height: min(72vh, 800px); overscroll-behavior: contain; }
+.board-view.is-fullscreen .board-watch-panel { flex: 1; max-height: none; }
+.board-watch-lanes { cursor: grab; }
+.board-watch-card { cursor: auto; }
+.board-watch-panel.is-panning, .board-watch-panel.is-panning * { cursor: grabbing; user-select: none; }

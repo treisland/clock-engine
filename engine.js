@@ -570,6 +570,7 @@
     let boardSavedCamera = null;
     let boardWatchBranch = "";
     let boardWatchSelection = null;
+    let boardWatchZoom = 1;
     let hoveredBoardIdx = null;
     let drawerCloseTimer = null;
     const BOARD_MIN_SCALE = 0.35;
@@ -3682,6 +3683,89 @@
       appendOrderSelection(toolbar, renderBoardWatch, visible.flatMap(lane => lane.films
         .flatMap((entry, index) => isLocked(entry) ? [] : [branches.length ? installmentKey(entry) : nativeKey(entry, index)])));
       const output = panel.querySelector(".board-watch-lanes");
+      output.style.zoom = boardWatchZoom;
+      const addViewAction = (label, action) => {
+        const button = document.createElement("button");
+        button.className = "util-btn";
+        button.type = "button";
+        button.textContent = label;
+        button.onclick = action;
+        toolbar.append(button);
+        return button;
+      };
+      const changeZoom = value => {
+        boardWatchZoom = Math.min(2, Math.max(.15, value));
+        output.style.zoom = boardWatchZoom;
+        zoomStatus.textContent = `${Math.round(boardWatchZoom * 100)}%`;
+        requestAnimationFrame(redraw);
+      };
+      addViewAction("Zoom out", () => changeZoom(boardWatchZoom - .15));
+      const zoomStatus = document.createElement("output");
+      zoomStatus.textContent = `${Math.round(boardWatchZoom * 100)}%`;
+      toolbar.append(zoomStatus);
+      addViewAction("Zoom in", () => changeZoom(boardWatchZoom + .15));
+      addViewAction("Reset zoom", () => changeZoom(1));
+      const viewBounds = () => {
+        const origin = output.getBoundingClientRect();
+        const cards = [...output.querySelectorAll(".board-watch-card")].map(card => card.getBoundingClientRect());
+        return {
+          width: Math.max(1, ...cards.map(rect => rect.right - origin.left)) / boardWatchZoom,
+          height: Math.max(1, ...cards.map(rect => rect.bottom - origin.top)) / boardWatchZoom
+        };
+      };
+      const centerBoard = () => {
+        const bounds = viewBounds();
+        const padding = panel.querySelector(".watch-string-legend").getBoundingClientRect().height +
+          toolbar.getBoundingClientRect().height + 32;
+        panel.scrollTo({
+          left: Math.max(0, (bounds.width * boardWatchZoom - panel.clientWidth) / 2),
+          top: Math.max(0, (bounds.height * boardWatchZoom + padding - panel.clientHeight) / 2)
+        });
+      };
+      const fitBoard = () => {
+        const bounds = viewBounds();
+        const available = panel.clientHeight - toolbar.offsetHeight - 64;
+        changeZoom(Math.min(1, (panel.clientWidth - 40) / bounds.width, available / bounds.height));
+        const fixedHeight = panel.scrollHeight - output.getBoundingClientRect().height;
+        const space = panel.clientHeight - fixedHeight;
+        const scaled = output.getBoundingClientRect().height;
+        if (space > 0 && scaled > space) changeZoom(boardWatchZoom * space / scaled);
+        panel.scrollTo(0, 0);
+      };
+      addViewAction("Center board", centerBoard);
+      addViewAction("Fit all", fitBoard);
+      panel.onpointerdown = event => {
+        if (event.button !== 0 || event.target.closest(".board-watch-card, button, select, input, label, a, output")) return;
+        const x = event.clientX + panel.scrollLeft;
+        const y = event.clientY + panel.scrollTop;
+        panel.setPointerCapture(event.pointerId);
+        panel.classList.add("is-panning");
+        panel.onpointermove = next => panel.scrollTo(x - next.clientX, y - next.clientY);
+        panel.onlostpointercapture = () => {
+          panel.onpointermove = null;
+          panel.classList.remove("is-panning");
+        };
+      };
+      let lastActiveCard;
+      const focusCard = () => {
+        const target = output.querySelector(".board-watch-card:hover:not([data-locked])") || lastActiveCard || selectedCard ||
+          output.querySelector(".board-watch-card:not([data-locked])");
+        if (!target) return;
+        changeZoom(1.5);
+        target.scrollIntoView({ block: "center", inline: "center", behavior: reducedMotion ? "instant" : "smooth" });
+        target.querySelector(".board-watch-open").focus({ preventScroll: true });
+        highlight(target);
+      };
+      addViewAction("Focus card", focusCard);
+      panel.onkeydown = event => {
+        if (event.target.matches("input, select, textarea") || event.ctrlKey || event.metaKey || event.altKey) return;
+        const action = { "+": () => changeZoom(boardWatchZoom + .15), "=": () => changeZoom(boardWatchZoom + .15),
+          "-": () => changeZoom(boardWatchZoom - .15), "0": fitBoard, "f": focusCard }[event.key.toLowerCase()];
+        if (!action) return;
+        event.preventDefault();
+        event.stopPropagation();
+        action();
+      };
       const palette = ["#f06167", "#54c9d4", "#ffbe58", "#ba9bfa", "#66d29b", "#f198cf"];
       const laneColor = lane => palette[lanes.indexOf(lane) % palette.length];
       const legend = document.createElement("div");
@@ -3699,18 +3783,20 @@
         edges.forEach(({ a, b, line }) => {
           const from = a.getBoundingClientRect();
           const to = b.getBoundingClientRect();
-          const x1 = from.right - origin.left;
-          const y1 = from.top + from.height / 2 - origin.top;
-          const x2 = to.left - origin.left;
-          const y2 = to.top + to.height / 2 - origin.top;
+          const x1 = (from.right - origin.left) / boardWatchZoom;
+          const y1 = (from.top + from.height / 2 - origin.top) / boardWatchZoom;
+          const x2 = (to.left - origin.left) / boardWatchZoom;
+          const y2 = (to.top + to.height / 2 - origin.top) / boardWatchZoom;
           const bend = Math.max(24, Math.abs(x2 - x1) / 2);
           line.setAttribute("d", `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`);
         });
       };
       let selectedCard;
+      const cardsByLane = new Map();
       function highlight(card = selectedCard, lane) {
-        const matching = edges.filter(edge => card ? edge.a === card || edge.b === card : edge.lane === lane);
-        const connected = new Set(matching.flatMap(({ a, b }) => [a, b]));
+        const paths = lane ? [lane] : card ? visible.filter(path => cardsByLane.get(path)?.has(card)) : [];
+        const matching = edges.filter(edge => paths.includes(edge.lane));
+        const connected = new Set(paths.flatMap(path => [...cardsByLane.get(path)]).filter(node => !node.dataset.locked));
         if (card) connected.add(card);
         output.querySelectorAll(".board-watch-card").forEach(node => {
           node.classList.toggle("is-connected", connected.has(node));
@@ -3781,7 +3867,10 @@
             redraw();
           };
           card.style.translate = `${saved.x}px ${saved.y}px`;
-          card.onmouseenter = card.onfocusin = () => highlight(card);
+          card.onmouseenter = card.onfocusin = () => {
+            lastActiveCard = card;
+            highlight(card);
+          };
           card.onmouseleave = () => { if (!card.contains(document.activeElement)) highlight(); };
           card.onfocusout = event => { if (!card.contains(event.relatedTarget)) highlight(); };
           const handle = document.createElement("button");
@@ -3796,7 +3885,7 @@
             const { clientX, clientY, pointerId } = event;
             handle.setPointerCapture(pointerId);
             card.classList.add("is-dragging");
-            handle.onpointermove = next => move(start.x + next.clientX - clientX, start.y + next.clientY - clientY);
+            handle.onpointermove = next => move(start.x + (next.clientX - clientX) / boardWatchZoom, start.y + (next.clientY - clientY) / boardWatchZoom);
             handle.onlostpointercapture = () => {
               handle.onpointermove = null;
               card.classList.remove("is-dragging");
@@ -3820,7 +3909,7 @@
         card.innerHTML = `${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : ""}
           <button class="util-btn board-watch-open" ${locked ? "disabled" : ""} aria-pressed="${boardWatchSelection === key}">
             ${pad2(index + 1)} · ${esc(label)}${watchedLabel}</button>
-          ${locked ? "" : '<button class="util-btn board-watch-through">Mark through here</button>'}`;
+          ${locked ? "" : '<button class="util-btn board-watch-through" data-watched="true">Mark through here</button><button class="util-btn board-watch-through" data-watched="false">Unmark through here</button>'}`;
         card.querySelector(".board-watch-open").onclick = () => {
           boardWatchSelection = key;
           selectedCard = card;
@@ -3835,9 +3924,11 @@
         if (!locked && boardWatchSelection === key && !selectedCard) selectedCard = card;
         if (card.watchDragHandle) card.append(card.watchDragHandle);
         if (!locked) appendOrderCheckbox(card, key, renderBoardWatch);
-        card.querySelector(".board-watch-through")?.addEventListener("click", () => {
-          const keys = lane.films.slice(0, index + 1).flatMap((entry, i) => isLocked(entry) ? [] : [keyFor(entry, i)]);
-          bulkProgress(getWatchedOrderSet, saveWatchedOrderSet, keys, true, renderBoardWatch);
+        const keys = lane.films.slice(0, index + 1).flatMap((entry, i) => isLocked(entry) ? [] : [keyFor(entry, i)]);
+        card.querySelectorAll(".board-watch-through").forEach(button => {
+          const mark = button.dataset.watched === "true";
+          button.disabled = !keys.some(id => watched.has(id) !== mark);
+          button.onclick = () => bulkProgress(getWatchedOrderSet, saveWatchedOrderSet, keys, mark, renderBoardWatch);
         });
         return card;
       };
@@ -3856,11 +3947,14 @@
         const start = lane.films[0];
         const fromShared = shared && start && installmentKey(start) === installmentKey(shared.films[0]);
         if (fromShared) flow.classList.add("from-shared");
+        const pathCards = new Set(fromShared ? [sharedCard] : []);
+        cardsByLane.set(lane, pathCards);
         let previous = fromShared ? sharedCard : null;
         lane.films.forEach((film, index) => {
           if (fromShared && index === 0) return;
           const card = makeCard(lane, index);
           flow.append(card);
+          pathCards.add(card);
           connect(previous, card, lane);
           previous = card;
         });
@@ -3884,6 +3978,7 @@
       mode.classList.toggle("hidden", !supportsWatch);
       mode.textContent = boardWatchMode ? "Dossiers" : "Watch Order";
       mode.setAttribute("aria-pressed", String(boardWatchMode));
+      $("ch-board").setAttribute("aria-label", boardWatchMode ? "Watch Order Board" : "Conspiracy Board");
       $("ch-board-watch-panel").classList.toggle("hidden", !boardWatchMode);
       $("ch-board").classList.toggle("is-watch-mode", boardWatchMode);
       if (boardWatchMode) {
@@ -5902,6 +5997,7 @@
       boardWatchMode = false;
       boardWatchBranch = "";
       boardWatchSelection = null;
+      boardWatchZoom = 1;
       boardNeighbors = null;
       boardSavedCamera = null;
       activeSeasonNum = null;
