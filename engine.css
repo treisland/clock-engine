@@ -3660,21 +3660,21 @@ body.board-fullscreen-open {
   }
 }
 
-.board-view.is-watch-mode .board-canvas,
+.board-view.is-watch-mode #ch-board-canvas,
 .board-view.is-watch-mode .board-zoom-controls,
 .board-view.is-watch-mode .board-filters,
 .board-view.is-watch-mode .board-layout-bar,
 .board-view.is-watch-mode #ch-board-neighbors,
 .board-node[hidden] { display: none; }
-.board-watch-panel { overflow: auto; padding: 1rem; min-height: 0; }
+.board-watch-panel { display: flex; flex-direction: column; gap: .5rem; min-height: 0; }
 .board-watch-controls { display: flex; gap: .8rem; align-items: center; margin-bottom: 1rem; }
-.board-watch-lanes { display: grid; gap: 1rem; min-width: max-content; }
+.board-watch-lanes { display: grid; gap: 1rem; width: max-content; transform-origin: 0 0; }
 .board-watch-lanes.has-shared-start { grid-template-columns: 12rem 1fr; }
 .board-watch-lanes.has-shared-start section { grid-column: 2; }
 .board-watch-shared { grid-area: 1 / 1 / span 3 / 2; align-self: start; margin-top: 3rem; }
 .board-watch-flow { display: flex; align-items: stretch; gap: 2rem; }
-.board-watch-card { position: relative; width: 12rem; display: grid; align-content: start; gap: .4rem; }
-.board-watch-card img { width: 100%; height: 7rem; object-fit: cover; border-radius: .4rem; }
+.board-watch-card { position: relative; width: 12rem; display: grid; align-content: start; gap: .25rem; border: 1px solid rgba(255,255,255,.17); border-radius: 10px; background: #10141e; padding: .35rem; }
+.board-watch-card img { width: 100%; height: 7rem; object-fit: contain; background: #0b0e16; border-radius: .35rem; pointer-events: none; }
 .board-watch-card .util-btn { white-space: normal; }
 .board-watch-open[aria-pressed="true"], .board-watch-card:focus-within { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
 .board-watch-lanes { position: relative; padding: .6rem; }
@@ -3692,10 +3692,11 @@ body.board-fullscreen-open {
 .board-expand-connections { position: absolute; bottom: .15rem; right: .15rem; z-index: 2; }
 .ep-toolbar { flex-wrap: wrap; }
 
-.board-watch-controls { position: sticky; top: -1rem; z-index: 4; flex-wrap: wrap; padding: .55rem; background: var(--bg-void, #0b0d12); }
-
-.board-watch-panel { max-height: min(72vh, 800px); overscroll-behavior: contain; }
-.board-view.is-fullscreen .board-watch-panel { flex: 1; max-height: none; }
-.board-watch-lanes { cursor: grab; }
+.board-watch-controls { flex-wrap: wrap; margin-bottom: 0; }
+.board-watch-canvas { height: min(72vh, 800px); }
+.board-view.is-fullscreen .board-watch-panel { flex: 1; }
+.board-view.is-fullscreen .board-watch-canvas { height: auto; }
 .board-watch-card { cursor: auto; }
-.board-watch-panel.is-panning, .board-watch-panel.is-panning * { cursor: grabbing; user-select: none; }
+.board-watch-open { text-align: left; font-weight: 700; }
+.board-watch-through, .watch-drag-handle { padding-block: .25rem; font-size: .65rem; }
+.board-watch-canvas.is-panning, .board-watch-canvas.is-panning * { cursor: grabbing; user-select: none; }

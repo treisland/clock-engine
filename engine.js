@@ -571,6 +571,7 @@
     let boardWatchBranch = "";
     let boardWatchSelection = null;
     let boardWatchZoom = 1;
+    let boardWatchPan = null;
     let hoveredBoardIdx = null;
     let drawerCloseTimer = null;
     const BOARD_MIN_SCALE = 0.35;
@@ -3528,6 +3529,7 @@
 
     function setBoardFullscreen(on) {
       const next = Boolean(on) && viewMode === "board" && window.innerWidth >= 900;
+      if (boardFullscreen !== next && boardWatchMode) boardWatchPan = null;
       boardFullscreen = next;
       const boardEl = $("ch-board");
       const btn = $("ch-board-fs");
@@ -3559,6 +3561,10 @@
       const surfaceEl = $("ch-board-surface");
       const pctEl = $("ch-board-zoom-pct");
       if (!canvasEl || !surfaceEl) return;
+      applyBoardCamera(canvasEl, surfaceEl, pctEl, boardPanX, boardPanY, boardScale, animate, durationMs);
+    }
+
+    function applyBoardCamera(canvasEl, surfaceEl, pctEl, panX, panY, scale, animate, durationMs = 220) {
       if (animate && !reducedMotion) {
         const ease = `${durationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
         surfaceEl.style.transition = `transform ${ease}`;
@@ -3567,11 +3573,11 @@
         surfaceEl.style.transition = "none";
         canvasEl.style.transition = "none";
       }
-      surfaceEl.style.transform = `translate(${boardPanX}px, ${boardPanY}px) scale(${boardScale})`;
-      const gridStep = Math.max(8, 22 * boardScale);
+      surfaceEl.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+      const gridStep = Math.max(8, 22 * scale);
       canvasEl.style.backgroundSize = `${gridStep}px ${gridStep}px, 100% 100%`;
-      canvasEl.style.backgroundPosition = `${boardPanX}px ${boardPanY}px, 0 0`;
-      if (pctEl) pctEl.textContent = `${Math.round(boardScale * 100)}%`;
+      canvasEl.style.backgroundPosition = `${panX}px ${panY}px, 0 0`;
+      if (pctEl) pctEl.textContent = `${Math.round(scale * 100)}%`;
     }
 
     function zoomBoardAt(factor, clientX, clientY, animate = false) {
@@ -3669,11 +3675,12 @@
       const visible = boardWatchBranch ? lanes.filter(lane => lane.id === boardWatchBranch) : lanes;
       panel.innerHTML = `<div class="board-watch-controls"><label>Continuity <select class="hud-select" aria-label="Continuity">
         <option value="">All continuities</option>${lanes.map(lane => `<option value="${esc(lane.id)}">${esc(lane.label)}</option>`).join("")}
-        </select></label></div><div class="board-watch-lanes"></div>`;
+        </select></label></div><div class="board-canvas board-watch-canvas" tabindex="0" aria-label="Watch order canvas"><div class="board-watch-lanes"></div></div>`;
       const select = panel.querySelector("select");
       select.value = boardWatchBranch;
       select.onchange = () => {
         boardWatchBranch = select.value;
+        boardWatchPan = null;
         if (branches.length && boardWatchBranch) activeInstallmentBranch = boardWatchBranch;
         renderBoardWatch();
         panel.querySelector("select").focus({ preventScroll: true });
@@ -3683,7 +3690,7 @@
       appendOrderSelection(toolbar, renderBoardWatch, visible.flatMap(lane => lane.films
         .flatMap((entry, index) => isLocked(entry) ? [] : [branches.length ? installmentKey(entry) : nativeKey(entry, index)])));
       const output = panel.querySelector(".board-watch-lanes");
-      output.style.zoom = boardWatchZoom;
+      const canvas = panel.querySelector(".board-watch-canvas");
       const addViewAction = (label, action) => {
         const button = document.createElement("button");
         button.className = "util-btn";
@@ -3693,57 +3700,70 @@
         toolbar.append(button);
         return button;
       };
-      const changeZoom = value => {
-        boardWatchZoom = Math.min(2, Math.max(.15, value));
-        output.style.zoom = boardWatchZoom;
-        zoomStatus.textContent = `${Math.round(boardWatchZoom * 100)}%`;
-        requestAnimationFrame(redraw);
-      };
-      addViewAction("Zoom out", () => changeZoom(boardWatchZoom - .15));
       const zoomStatus = document.createElement("output");
-      zoomStatus.textContent = `${Math.round(boardWatchZoom * 100)}%`;
-      toolbar.append(zoomStatus);
-      addViewAction("Zoom in", () => changeZoom(boardWatchZoom + .15));
-      addViewAction("Reset zoom", () => changeZoom(1));
-      const viewBounds = () => {
+      const applyCamera = (animate = false) => applyBoardCamera(
+        canvas, output, zoomStatus, boardWatchPan.x, boardWatchPan.y, boardWatchZoom, animate
+      );
+      const zoomAt = (factor, clientX, clientY, animate = false) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = clientX == null ? rect.width / 2 : clientX - rect.left;
+        const y = clientY == null ? rect.height / 2 : clientY - rect.top;
+        const next = Math.max(BOARD_MIN_SCALE, Math.min(BOARD_MAX_SCALE, boardWatchZoom * factor));
+        const ratio = next / boardWatchZoom;
+        boardWatchPan = { x: x - (x - boardWatchPan.x) * ratio, y: y - (y - boardWatchPan.y) * ratio };
+        boardWatchZoom = next;
+        applyCamera(animate);
+      };
+      const centerAt = (x, y, scale) => {
+        boardWatchZoom = scale;
+        boardWatchPan = { x: canvas.clientWidth / 2 - x * scale, y: canvas.clientHeight / 2 - y * scale };
+        applyCamera(true);
+      };
+      const boardBounds = () => {
         const origin = output.getBoundingClientRect();
-        const cards = [...output.querySelectorAll(".board-watch-card")].map(card => card.getBoundingClientRect());
-        return {
-          width: Math.max(1, ...cards.map(rect => rect.right - origin.left)) / boardWatchZoom,
-          height: Math.max(1, ...cards.map(rect => rect.bottom - origin.top)) / boardWatchZoom
+        const scale = origin.width / (output.offsetWidth || 1) || 1;
+        const rects = [...output.querySelectorAll(".board-watch-card, section > h3")].map(node => node.getBoundingClientRect());
+        return rects.length ? {
+          left: Math.min(...rects.map(rect => (rect.left - origin.left) / scale)),
+          right: Math.max(...rects.map(rect => (rect.right - origin.left) / scale)),
+          top: Math.min(...rects.map(rect => (rect.top - origin.top) / scale)),
+          bottom: Math.max(...rects.map(rect => (rect.bottom - origin.top) / scale))
+        } : { left: 0, right: 1, top: 0, bottom: 1 };
+      };
+      const centerBoard = (fit = false) => {
+        const { left, right, top, bottom } = boardBounds();
+        const scale = fit ? Math.max(BOARD_MIN_SCALE, Math.min(1,
+          (canvas.clientWidth - 48) / Math.max(1, right - left),
+          (canvas.clientHeight - 48) / Math.max(1, bottom - top)
+        )) : boardWatchZoom;
+        centerAt((left + right) / 2, (top + bottom) / 2, scale);
+      };
+      const zoomIn = () => zoomAt(1.2, null, null, true);
+      const zoomOut = () => zoomAt(1 / 1.2, null, null, true);
+      addViewAction("Zoom out", zoomOut);
+      toolbar.append(zoomStatus);
+      addViewAction("Zoom in", zoomIn);
+      addViewAction("Reset zoom", () => zoomAt(1 / boardWatchZoom, null, null, true));
+      addViewAction("Center board", () => centerBoard());
+      addViewAction("Fit all", () => centerBoard(true));
+      canvas.addEventListener("wheel", event => {
+        event.preventDefault();
+        zoomAt(Math.exp(Math.max(-.25, Math.min(.25, -event.deltaY * .0018))), event.clientX, event.clientY);
+      }, { passive: false });
+      canvas.onpointerdown = event => {
+        if (event.button !== 0 || event.target.closest(".board-watch-card")) return;
+        event.preventDefault();
+        const start = { ...boardWatchPan };
+        const { clientX, clientY } = event;
+        canvas.setPointerCapture(event.pointerId);
+        canvas.classList.add("is-panning");
+        canvas.onpointermove = next => {
+          boardWatchPan = { x: start.x + next.clientX - clientX, y: start.y + next.clientY - clientY };
+          applyCamera();
         };
-      };
-      const centerBoard = () => {
-        const bounds = viewBounds();
-        const padding = panel.querySelector(".watch-string-legend").getBoundingClientRect().height +
-          toolbar.getBoundingClientRect().height + 32;
-        panel.scrollTo({
-          left: Math.max(0, (bounds.width * boardWatchZoom - panel.clientWidth) / 2),
-          top: Math.max(0, (bounds.height * boardWatchZoom + padding - panel.clientHeight) / 2)
-        });
-      };
-      const fitBoard = () => {
-        const bounds = viewBounds();
-        const available = panel.clientHeight - toolbar.offsetHeight - 64;
-        changeZoom(Math.min(1, (panel.clientWidth - 40) / bounds.width, available / bounds.height));
-        const fixedHeight = panel.scrollHeight - output.getBoundingClientRect().height;
-        const space = panel.clientHeight - fixedHeight;
-        const scaled = output.getBoundingClientRect().height;
-        if (space > 0 && scaled > space) changeZoom(boardWatchZoom * space / scaled);
-        panel.scrollTo(0, 0);
-      };
-      addViewAction("Center board", centerBoard);
-      addViewAction("Fit all", fitBoard);
-      panel.onpointerdown = event => {
-        if (event.button !== 0 || event.target.closest(".board-watch-card, button, select, input, label, a, output")) return;
-        const x = event.clientX + panel.scrollLeft;
-        const y = event.clientY + panel.scrollTop;
-        panel.setPointerCapture(event.pointerId);
-        panel.classList.add("is-panning");
-        panel.onpointermove = next => panel.scrollTo(x - next.clientX, y - next.clientY);
-        panel.onlostpointercapture = () => {
-          panel.onpointermove = null;
-          panel.classList.remove("is-panning");
+        canvas.onlostpointercapture = () => {
+          canvas.onpointermove = null;
+          canvas.classList.remove("is-panning");
         };
       };
       let lastActiveCard;
@@ -3751,16 +3771,18 @@
         const target = output.querySelector(".board-watch-card:hover:not([data-locked])") || lastActiveCard || selectedCard ||
           output.querySelector(".board-watch-card:not([data-locked])");
         if (!target) return;
-        changeZoom(1.5);
-        target.scrollIntoView({ block: "center", inline: "center", behavior: reducedMotion ? "instant" : "smooth" });
+        const rect = target.getBoundingClientRect();
+        const origin = output.getBoundingClientRect();
+        const scale = origin.width / (output.offsetWidth || 1) || 1;
+        centerAt((rect.left + rect.width / 2 - origin.left) / scale,
+          (rect.top + rect.height / 2 - origin.top) / scale, Math.min(BOARD_MAX_SCALE, 1.8));
         target.querySelector(".board-watch-open").focus({ preventScroll: true });
         highlight(target);
       };
       addViewAction("Focus card", focusCard);
       panel.onkeydown = event => {
         if (event.target.matches("input, select, textarea") || event.ctrlKey || event.metaKey || event.altKey) return;
-        const action = { "+": () => changeZoom(boardWatchZoom + .15), "=": () => changeZoom(boardWatchZoom + .15),
-          "-": () => changeZoom(boardWatchZoom - .15), "0": fitBoard, "f": focusCard }[event.key.toLowerCase()];
+        const action = { "+": zoomIn, "=": zoomIn, "-": zoomOut, "0": () => centerBoard(true), "f": focusCard }[event.key.toLowerCase()];
         if (!action) return;
         event.preventDefault();
         event.stopPropagation();
@@ -3780,13 +3802,14 @@
       output.append(strings);
       const redraw = () => {
         const origin = output.getBoundingClientRect();
+        const scale = origin.width / (output.offsetWidth || 1) || 1;
         edges.forEach(({ a, b, line }) => {
           const from = a.getBoundingClientRect();
           const to = b.getBoundingClientRect();
-          const x1 = (from.right - origin.left) / boardWatchZoom;
-          const y1 = (from.top + from.height / 2 - origin.top) / boardWatchZoom;
-          const x2 = (to.left - origin.left) / boardWatchZoom;
-          const y2 = (to.top + to.height / 2 - origin.top) / boardWatchZoom;
+          const x1 = (from.right - origin.left) / scale;
+          const y1 = (from.top + from.height / 2 - origin.top) / scale;
+          const x2 = (to.left - origin.left) / scale;
+          const y2 = (to.top + to.height / 2 - origin.top) / scale;
           const bend = Math.max(24, Math.abs(x2 - x1) / 2);
           line.setAttribute("d", `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`);
         });
@@ -3856,7 +3879,7 @@
         const key = keyFor(item, index);
         const locked = isLocked(item);
         const card = document.createElement("article");
-        card.className = "ep-card board-watch-card";
+        card.className = "board-watch-card";
         if (locked) card.dataset.locked = "true";
         else {
           const positionKey = `${lane.id}:${key}`;
@@ -3910,7 +3933,12 @@
           <button class="util-btn board-watch-open" ${locked ? "disabled" : ""} aria-pressed="${boardWatchSelection === key}">
             ${pad2(index + 1)} · ${esc(label)}${watchedLabel}</button>
           ${locked ? "" : '<button class="util-btn board-watch-through" data-watched="true">Mark through here</button><button class="util-btn board-watch-through" data-watched="false">Unmark through here</button>'}`;
-        card.querySelector(".board-watch-open").onclick = () => {
+        const open = card.querySelector(".board-watch-open");
+        if (!locked) card.onclick = event => {
+          if (!event.target.closest("button, input, label, a")) activateCard(event);
+        };
+        open.onclick = activateCard;
+        function activateCard(event) {
           boardWatchSelection = key;
           selectedCard = card;
           highlight(card);
@@ -3918,9 +3946,10 @@
           panel.querySelectorAll(".board-watch-open").forEach(button => {
             if (button !== card.querySelector(".board-watch-open")) button.setAttribute("aria-pressed", "false");
           });
+          if (event.detail === 1) return;
           const safe = lane.films.filter(film => !isLocked(film));
           openFilmModal(safe, safe.indexOf(item), lane.label);
-        };
+        }
         if (!locked && boardWatchSelection === key && !selectedCard) selectedCard = card;
         if (card.watchDragHandle) card.append(card.watchDragHandle);
         if (!locked) appendOrderCheckbox(card, key, renderBoardWatch);
@@ -3962,6 +3991,8 @@
         output.append(section);
       });
       highlight();
+      if (!boardWatchPan) centerBoard(true);
+      else applyCamera();
       requestAnimationFrame(redraw);
       const observer = new ResizeObserver(() => {
         if (!output.isConnected) { observer.disconnect(); return; }
@@ -3979,6 +4010,9 @@
       mode.textContent = boardWatchMode ? "Dossiers" : "Watch Order";
       mode.setAttribute("aria-pressed", String(boardWatchMode));
       $("ch-board").setAttribute("aria-label", boardWatchMode ? "Watch Order Board" : "Conspiracy Board");
+      $("ch-board").querySelector(".board-toolbar-hint").textContent = boardWatchMode
+        ? "WATCH ORDER // DRAG TO PAN · WHEEL TO ZOOM · DOUBLE-CLICK OR ENTER TO OPEN · F FOCUS · M FULL SCREEN"
+        : "CONSPIRACY BOARD // PAN & ZOOM · F FOCUS CARD · DBL-CLICK OR V / O TO OPEN · M FULL SCREEN";
       $("ch-board-watch-panel").classList.toggle("hidden", !boardWatchMode);
       $("ch-board").classList.toggle("is-watch-mode", boardWatchMode);
       if (boardWatchMode) {
@@ -4880,10 +4914,12 @@
         clearTimeout(drawerCloseTimer);
         drawerCloseTimer = null;
       }
-      modalEl.classList.remove("is-closing", "is-side-drawer");
+      modalEl.classList.remove("is-closing");
+      const useSideDrawer = viewMode === "board" && window.innerWidth >= 900;
+      modalEl.classList.toggle("is-side-drawer", useSideDrawer);
       modalEl.classList.remove("hidden");
       const boardEl = $("ch-board");
-      if (boardEl) boardEl.classList.remove("has-drawer");
+      if (boardEl) boardEl.classList.toggle("has-drawer", useSideDrawer);
       playTone(720, 0.06, "triangle", 0.04);
     }
 
@@ -5731,7 +5767,10 @@
         playTone(boardFullscreen ? 660 : 480, 0.05, "triangle", 0.04);
         return;
       }
-      if (viewMode === "board" && boardWatchMode) return;
+      if (viewMode === "board" && boardWatchMode && !modalVisible) {
+        $("ch-board-watch-panel").onkeydown?.(e);
+        return;
+      }
       if (!filteredEntries.length) return;
       if (viewMode === "board") {
         if (e.target.closest?.(".board-filters, .board-empty") && ["Enter", " ", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
@@ -5998,6 +6037,7 @@
       boardWatchBranch = "";
       boardWatchSelection = null;
       boardWatchZoom = 1;
+      boardWatchPan = null;
       boardNeighbors = null;
       boardSavedCamera = null;
       activeSeasonNum = null;
