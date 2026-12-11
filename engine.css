@@ -3715,3 +3715,12 @@ body.board-fullscreen-open {
 .watch-progress-actions { display: flex; justify-content: flex-end; gap: .3rem; }
 .watch-progress-actions .board-watch-through { display: inline-grid; place-items: center; }
 .watch-shared-progress { padding: .3rem; color: var(--text-muted, #aab4c4); }
+
+.board-relationship-label {
+  fill: var(--text-primary, #ebeff8);
+  stroke: var(--bg-void, #0b0d12);
+  stroke-width: 4px;
+  paint-order: stroke;
+  text-anchor: middle;
+  font: 600 13px monospace;
+}
