@@ -3659,3 +3659,28 @@ body.board-fullscreen-open {
     flex: 0 0 auto;
   }
 }
+
+.board-view.is-watch-mode .board-canvas,
+.board-view.is-watch-mode .board-zoom-controls,
+.board-view.is-watch-mode .board-filters,
+.board-view.is-watch-mode .board-layout-bar,
+.board-view.is-watch-mode #ch-board-neighbors,
+.board-node[hidden] { display: none; }
+.board-watch-panel { overflow: auto; padding: 1rem; min-height: 0; }
+.board-watch-controls { display: flex; gap: .8rem; align-items: center; margin-bottom: 1rem; }
+.board-watch-lanes { display: grid; gap: 1rem; min-width: max-content; }
+.board-watch-lanes.has-shared-start { grid-template-columns: 12rem 1fr; }
+.board-watch-lanes.has-shared-start section { grid-column: 2; }
+.board-watch-shared { grid-area: 1 / 1 / span 3 / 2; align-self: start; margin-top: 3rem; }
+.board-watch-flow { display: flex; align-items: stretch; gap: 2rem; }
+.board-watch-card { position: relative; width: 12rem; display: grid; align-content: start; gap: .4rem; }
+.board-watch-card img { width: 100%; height: 7rem; object-fit: cover; border-radius: .4rem; }
+.board-watch-card .util-btn { white-space: normal; }
+.board-watch-open[aria-pressed="true"], .board-watch-card:focus-within { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+.board-watch-flow .board-watch-card + .board-watch-card::before,
+.board-watch-flow.from-shared .board-watch-card:first-child::before {
+  content: "\2192"; position: absolute; top: 45%; right: calc(100% + .35rem);
+  color: var(--accent-gold); font-size: 1.35rem;
+}
+.board-expand-connections { position: absolute; bottom: .15rem; right: .15rem; z-index: 2; }
+.ep-toolbar { flex-wrap: wrap; }
