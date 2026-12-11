@@ -2831,7 +2831,7 @@
       $("ch-board-filter-context").classList.toggle("hidden", !hasContext);
     }
 
-    function applyFilters() {
+    function applyFilters(preferredId) {
       syncFilterControls();
       const q = searchQuery.trim().toLowerCase();
       const pins = getPinnedSet();
@@ -2847,7 +2847,7 @@
         const mQ = !q || d.title.toLowerCase().includes(q) || d.subtitle.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q) || getSector(d).toLowerCase().includes(q);
         return mCat && mSec && mSig && mPin && mQ;
       });
-      activeIndex = 0;
+      activeIndex = preferredId ? Math.max(0, filteredEntries.findIndex(entry => entry.id === preferredId)) : 0;
       renderCurrentView();
     }
 
@@ -6465,7 +6465,20 @@
       }
       loadArchiveRoute(initial, params);
     }
-    return { getCatalogSpoilerLevel, openArchive };
+    function refreshArchive(item) {
+      loadedItems[item.id] = item;
+      if (activeItem?.id !== item.id || hubHomeActive) return;
+      const focusedId = filteredEntries[activeIndex]?.id;
+      const openId = modalEntry?.id;
+      activeItem = item;
+      applyFilters(focusedId);
+      if (!openId) return;
+      const entry = getEntries(item).find(dossier => dossier.id === openId);
+      if (entry && !isLocked(resolveEntry(entry))) openModal(entry, true);
+      else closeModal(true);
+    }
+
+    return { getCatalogSpoilerLevel, openArchive, refreshArchive };
   }
 
   window.ClockHub = { init };
