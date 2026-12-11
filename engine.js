@@ -3059,6 +3059,25 @@
       return "film";
     }
 
+    function appendWatchBoardShortcut(toolbar, branch = "") {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "util-btn";
+      button.textContent = "Open Watch Order Board";
+      button.onclick = () => {
+        boardWatchMode = true;
+        if (boardWatchBranch !== branch) {
+          boardWatchBranch = branch;
+          boardWatchPan = null;
+        }
+        setViewMode("board");
+        const canvas = $("ch-board-watch-panel").querySelector(".board-watch-canvas");
+        canvas?.focus({ preventScroll: true });
+        canvas?.scrollIntoView({ block: "nearest" });
+      };
+      toolbar.append(button);
+    }
+
     function renderWatchOrder() {
       const container = $("ch-episodes");
       if (!container || !activeItem) return;
@@ -3145,6 +3164,7 @@
 
       const listEl = container.querySelector("#ch-wo-list");
       const orderToolbar = container.querySelector(".wo-toolbar");
+      appendWatchBoardShortcut(orderToolbar);
       undoProgressButton(orderToolbar, renderWatchOrder);
       appendOrderSelection(orderToolbar, renderWatchOrder,
         filtered.flatMap(({ entry, idx }) => isLocked(entry) ? [] : [getEntryKey(entry, idx)]));
@@ -3357,6 +3377,7 @@
       const readProgress = () => getInstallmentProgress(activeItem);
       const watched = readProgress();
       const installmentToolbar = container.querySelector(".inst-toolbar");
+      appendWatchBoardShortcut(installmentToolbar, activeInstallmentBranch);
       undoProgressButton(installmentToolbar, renderInstallments);
       appendOrderSelection(installmentToolbar, renderInstallments,
         films.filter(film => !isLocked(film)).map(keyForFilm), readProgress);
