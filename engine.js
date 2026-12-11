@@ -3707,15 +3707,20 @@
           line.setAttribute("d", `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`);
         });
       };
-      function highlight(card, lane) {
+      let selectedCard;
+      function highlight(card = selectedCard, lane) {
         const matching = edges.filter(edge => card ? edge.a === card || edge.b === card : edge.lane === lane);
         const connected = new Set(matching.flatMap(({ a, b }) => [a, b]));
         if (card) connected.add(card);
         output.querySelectorAll(".board-watch-card").forEach(node => {
           node.classList.toggle("is-connected", connected.has(node));
+          node.classList.toggle("is-muted", connected.size > 0 && !connected.has(node));
         });
         const active = Boolean(card || lane);
-        edges.forEach(edge => edge.line.classList.toggle("is-muted", active && !matching.includes(edge)));
+        edges.forEach(edge => {
+          edge.line.classList.toggle("is-muted", active && !matching.includes(edge));
+          edge.line.classList.toggle("is-connected", matching.includes(edge));
+        });
       }
       function connect(a, b, lane) {
         if (!a || !b || a.dataset.locked || b.dataset.locked) return;
@@ -3818,6 +3823,8 @@
           ${locked ? "" : '<button class="util-btn board-watch-through">Mark through here</button>'}`;
         card.querySelector(".board-watch-open").onclick = () => {
           boardWatchSelection = key;
+          selectedCard = card;
+          highlight(card);
           card.querySelector(".board-watch-open").setAttribute("aria-pressed", "true");
           panel.querySelectorAll(".board-watch-open").forEach(button => {
             if (button !== card.querySelector(".board-watch-open")) button.setAttribute("aria-pressed", "false");
@@ -3825,6 +3832,7 @@
           const safe = lane.films.filter(film => !isLocked(film));
           openFilmModal(safe, safe.indexOf(item), lane.label);
         };
+        if (!locked && boardWatchSelection === key && !selectedCard) selectedCard = card;
         if (card.watchDragHandle) card.append(card.watchDragHandle);
         if (!locked) appendOrderCheckbox(card, key, renderBoardWatch);
         card.querySelector(".board-watch-through")?.addEventListener("click", () => {
@@ -3859,6 +3867,7 @@
         section.append(heading, flow);
         output.append(section);
       });
+      highlight();
       requestAnimationFrame(redraw);
       const observer = new ResizeObserver(() => {
         if (!output.isConnected) { observer.disconnect(); return; }
