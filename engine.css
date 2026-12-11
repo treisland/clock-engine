@@ -3706,3 +3706,8 @@ body.board-fullscreen-open {
 .board-watch-open { text-align: left; font-weight: 700; }
 .board-watch-through { padding-block: .25rem; font-size: .65rem; }
 .board-watch-canvas.is-panning, .board-watch-canvas.is-panning * { cursor: grabbing; user-select: none; }
+
+.board-watch-canvas, .board-watch-canvas * { user-select: none; }
+.board-watch-card img { -webkit-user-drag: none; }
+.board-watch-through { justify-self: end; min-width: 1.8rem; font-size: 1rem; line-height: 1; }
+.board-watch-through[aria-pressed="true"] { color: var(--accent-primary); border-color: currentColor; }

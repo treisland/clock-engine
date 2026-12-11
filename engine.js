@@ -3854,6 +3854,28 @@
       addViewAction("Focus / unfocus card", focusCard);
       panel.onkeydown = event => {
         if (event.target.matches("input, select, textarea") || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+          const cards = [...output.querySelectorAll(".board-watch-open:not(:disabled)")];
+          if (!cards.length) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const current = cards.indexOf(event.target.closest(".board-watch-card")?.querySelector(".board-watch-open") ||
+            (lastActiveCard || selectedCard)?.querySelector(".board-watch-open"));
+          const delta = event.key === "ArrowLeft" ? -1 : 1;
+          const index = event.key === "Home" ? 0 : event.key === "End" || (current < 0 && delta < 0)
+            ? cards.length - 1 : (current + delta + cards.length) % cards.length;
+          const target = cards[index];
+          target.focus({ preventScroll: true });
+          const rect = target.closest(".board-watch-card").getBoundingClientRect();
+          const frame = canvas.getBoundingClientRect();
+          if (rect.left < frame.left || rect.right > frame.right || rect.top < frame.top || rect.bottom > frame.bottom) {
+            const origin = output.getBoundingClientRect();
+            const scale = origin.width / (output.offsetWidth || 1) || boardWatchZoom;
+            centerAt((rect.left + rect.width / 2 - origin.left) / scale,
+              (rect.top + rect.height / 2 - origin.top) / scale, boardWatchZoom);
+          }
+          return;
+        }
         const action = { "+": zoomIn, "=": zoomIn, "-": zoomOut, "0": () => centerBoard(true), "f": focusCard }[event.key.toLowerCase()];
         if (!action) return;
         event.preventDefault();
@@ -3931,15 +3953,7 @@
         renderBoardWatch();
       };
       legend.append(reset);
-      output.onkeydown = event => {
-        if (!["ArrowLeft", "ArrowRight"].includes(event.key) || !event.target.matches(".board-watch-open")) return;
-        const flow = event.target.closest(".board-watch-flow") || output;
-        const cards = [...flow.querySelectorAll(".board-watch-open:not(:disabled)")];
-        const next = cards[cards.indexOf(event.target) + (event.key === "ArrowLeft" ? -1 : 1)];
-        if (!next) return;
-        event.preventDefault();
-        next.focus();
-      };
+
       const startingKeys = new Map();
       visible.forEach(lane => {
         const film = lane.films[0];
@@ -4013,7 +4027,7 @@
         card.innerHTML = `${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : ""}
           <button class="util-btn board-watch-open" ${locked ? "disabled" : ""} aria-pressed="${boardWatchSelection === key}">
             ${pad2(index + 1)} · ${esc(label)}${watchedLabel}</button>
-          ${locked ? "" : '<button class="util-btn board-watch-through" data-watched="true">Mark through here</button><button class="util-btn board-watch-through" data-watched="false">Unmark through here</button>'}`;
+          ${locked ? "" : '<button type="button" class="util-btn board-watch-through"></button>'}`;
         const open = card.querySelector(".board-watch-open");
         if (!locked) card.onclick = event => {
           if (!event.target.closest("button, input, label, a")) activateCard(event);
@@ -4036,11 +4050,17 @@
         if (!locked && boardWatchSelection === key && !selectedCard) selectedCard = card;
         if (!locked) appendOrderCheckbox(card, key, renderBoardWatch);
         const keys = lane.films.slice(0, index + 1).flatMap((entry, i) => isLocked(entry) ? [] : [keyFor(entry, i)]);
-        card.querySelectorAll(".board-watch-through").forEach(button => {
-          const mark = button.dataset.watched === "true";
-          button.disabled = !keys.some(id => watched.has(id) !== mark);
-          button.onclick = () => bulkProgress(getWatchedOrderSet, saveWatchedOrderSet, keys, mark, renderBoardWatch);
-        });
+        const toggle = card.querySelector(".board-watch-through");
+        if (toggle) {
+          const count = keys.filter(id => watched.has(id)).length;
+          const allWatched = count === keys.length;
+          const label = allWatched ? "Unmark through here" : "Mark through here";
+          toggle.setAttribute("aria-label", `${label} · ${item.title || "Viewing order"}`);
+          toggle.setAttribute("aria-pressed", allWatched ? "true" : count ? "mixed" : "false");
+          toggle.title = label;
+          toggle.innerHTML = allWatched ? "&#10003;" : count ? "&#8722;" : "&#9675;";
+          toggle.onclick = () => bulkProgress(getWatchedOrderSet, saveWatchedOrderSet, keys, !allWatched, renderBoardWatch);
+        }
         return card;
       };
       let sharedCard;
@@ -4093,7 +4113,7 @@
       mode.setAttribute("aria-pressed", String(boardWatchMode));
       $("ch-board").setAttribute("aria-label", boardWatchMode ? "Watch Order Board" : "Conspiracy Board");
       $("ch-board").querySelector(".board-toolbar-hint").textContent = boardWatchMode
-        ? "WATCH ORDER // DRAG TO PAN · WHEEL TO ZOOM · DOUBLE-CLICK OR ENTER TO OPEN · F FOCUS · M FULL SCREEN"
+        ? "WATCH ORDER // DRAG TO PAN · WHEEL TO ZOOM · ←/→ NAVIGATE · DOUBLE-CLICK OR ENTER TO OPEN · F FOCUS · M FULL SCREEN"
         : "CONSPIRACY BOARD // PAN & ZOOM · F FOCUS CARD · DBL-CLICK OR V / O TO OPEN · M FULL SCREEN";
       $("ch-board-watch-panel").classList.toggle("hidden", !boardWatchMode);
       $("ch-board").classList.toggle("is-watch-mode", boardWatchMode);
