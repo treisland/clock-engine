@@ -404,16 +404,19 @@
                   </div>
                 </div>
               </div>
-              <div class="modal-card modal-card-back" id="ch-modal-back" aria-hidden="true">
-                <div class="modal-back-head">
-                  <span class="card-type-pill modal-back-pill">REAL-WORLD DOSSIER</span>
-                  <div class="modal-back-head-actions">
-                    <button type="button" class="util-btn modal-unflip-btn" id="ch-m-unflip-btn" title="Back to Character (R)">&#8635; BACK TO CHARACTER (R)</button>
-                    <button type="button" class="modal-close modal-back-close" id="ch-modal-back-close" aria-label="Close">&times;</button>
-                  </div>
+              <div class="modal-card modal-card-back" id="ch-modal-back" aria-hidden="true" inert>
+                <div class="modal-hero modal-cast-hero">
+                  <div id="ch-m-cast-portrait" class="modal-cast-portrait"></div>
+                  <div class="card-media-scrim" aria-hidden="true"></div>
+                  <div class="modal-hero-meta"><span class="card-type-pill">CAST</span></div>
+                  <button type="button" class="modal-close modal-back-close" id="ch-modal-back-close" aria-label="Close">&times;</button>
+                  <button type="button" class="modal-flip-corner-btn" id="ch-m-unflip-btn" title="Back to Character (R)" aria-label="Back to Character" aria-keyshortcuts="R">&#8635;</button>
                 </div>
-                <div class="modal-flip-actor-tabs hidden" id="ch-m-flip-tabs" role="tablist" aria-label="Cast Portrayals"></div>
-                <div class="modal-back-body" id="ch-m-back-body"></div>
+                <div class="modal-content">
+                  <div class="variant-toggle hidden" id="ch-m-cast-variants" role="group" aria-label="Era variant"></div>
+                  <div class="modal-flip-actor-tabs hidden" id="ch-m-flip-tabs" role="group" aria-label="Cast portrayals"></div>
+                  <div class="modal-back-body" id="ch-m-back-body"></div>
+                </div>
               </div>
             </div>
           </div>
@@ -3758,8 +3761,14 @@
       modalEl.classList.toggle("is-flipped", isFlipped);
       const frontEl = modalEl.querySelector(".modal-card-front");
       const backEl = $("ch-modal-back");
-      if (frontEl) frontEl.setAttribute("aria-hidden", isFlipped ? "true" : "false");
-      if (backEl) backEl.setAttribute("aria-hidden", isFlipped ? "false" : "true");
+      if (frontEl) {
+        frontEl.inert = isFlipped;
+        frontEl.setAttribute("aria-hidden", String(isFlipped));
+      }
+      if (backEl) {
+        backEl.inert = !isFlipped;
+        backEl.setAttribute("aria-hidden", String(!isFlipped));
+      }
     }
 
     function toggleModalFlip() {
@@ -3767,89 +3776,105 @@
       if (!modalEl || !modalCastMatches.length) return;
       const next = !modalEl.classList.contains("is-flipped");
       setModalFlipped(next);
+      $(next ? "ch-m-unflip-btn" : "ch-m-flip-btn").focus({ preventScroll: true });
       playTone(next ? 620 : 520, 0.05, "triangle", 0.035);
     }
 
-    function renderModalBack(dossierTitle = "") {
+    function renderModalVariants(id, raw, resolved, castFace = false) {
+      const group = $(id);
+      const variants = raw.variants || [];
+      group.classList.toggle("hidden", !variants.length);
+      group.replaceChildren();
+      variants.forEach((variant) => {
+        const button = document.createElement("button");
+        const selected = variant.id === resolved._variantId;
+        button.type = "button";
+        button.className = `variant-btn${selected ? " active" : ""}`;
+        button.textContent = variant.label;
+        button.dataset.variant = variant.id;
+        button.setAttribute("aria-pressed", String(selected));
+        button.disabled = isLocked({ ...raw, ...variant });
+        if (button.disabled) button.title = "Locked by Spoiler Guard";
+        button.addEventListener("click", () => {
+          if (selected) return;
+          selectedVariants[raw.id] = variant.id;
+          renderCurrentView();
+          openModal(raw, true, castFace);
+          group.querySelector(".active")?.focus({ preventScroll: true });
+        });
+        group.appendChild(button);
+      });
+    }
+
+    function renderModalBack(raw, resolved) {
       const tabsEl = $("ch-m-flip-tabs");
       const bodyEl = $("ch-m-back-body");
-      if (!bodyEl) return;
-      if (!modalCastMatches.length) {
-        if (tabsEl) {
-          tabsEl.classList.add("hidden");
-          tabsEl.innerHTML = "";
-        }
-        bodyEl.innerHTML = "";
+      const portraitEl = $("ch-m-cast-portrait");
+      const byEra = Boolean(resolved._variantId) && modalCastMatches.some(({ credit }) => credit.variantId);
+      const locked = isLocked(resolved);
+      const matches = locked ? [] : modalCastMatches.filter(({ credit }) => !byEra || credit.variantId === resolved._variantId);
+
+      renderModalVariants("ch-m-cast-variants", raw, resolved, true);
+      tabsEl.classList.toggle("hidden", matches.length < 2);
+      tabsEl.replaceChildren();
+      matches.forEach(({ person, credit }, idx) => {
+        if (matches.length < 2) return;
+        const button = document.createElement("button");
+        const selected = idx === activeFlipCastIdx;
+        button.type = "button";
+        button.className = `modal-flip-actor-tab${selected ? " active" : ""}`;
+        button.textContent = credit.character ? `${person.name} · ${credit.character}` : person.name;
+        button.setAttribute("aria-pressed", String(selected));
+        button.addEventListener("click", () => {
+          if (selected) return;
+          activeFlipCastIdx = idx;
+          renderModalBack(raw, resolved);
+          tabsEl.querySelector(".active")?.focus({ preventScroll: true });
+          playTone(540, 0.035, "sine", 0.025);
+        });
+        tabsEl.appendChild(button);
+      });
+
+      const match = matches[activeFlipCastIdx];
+      if (!match) {
+        portraitEl.replaceChildren();
+        bodyEl.innerHTML = `<h2 class="modal-title">Cast unavailable</h2><p class="modal-briefing">${locked
+          ? "This portrayal is locked by Spoiler Guard."
+          : "No performer is linked to this era."}</p>`;
         return;
       }
-      if (activeFlipCastIdx < 0 || activeFlipCastIdx >= modalCastMatches.length) {
-        activeFlipCastIdx = 0;
-      }
-      if (tabsEl) {
-        if (modalCastMatches.length > 1) {
-          tabsEl.classList.remove("hidden");
-          tabsEl.innerHTML = modalCastMatches
-            .map((m, idx) => {
-              const activeCls = idx === activeFlipCastIdx ? " active" : "";
-              const charHint = m.credit.character ? `<span class="modal-flip-tab-char">${esc(m.credit.character)}</span>` : "";
-              return `<button type="button" class="modal-flip-actor-tab${activeCls}" role="tab" aria-selected="${idx === activeFlipCastIdx}" data-cast-idx="${idx}"><span class="modal-flip-tab-name">${esc(m.person.name)}</span>${charHint}</button>`;
-            })
-            .join("");
-          tabsEl.querySelectorAll(".modal-flip-actor-tab").forEach((tab) => {
-            tab.addEventListener("click", () => {
-              const idx = Number(tab.dataset.castIdx);
-              if (!Number.isFinite(idx) || idx === activeFlipCastIdx) return;
-              activeFlipCastIdx = idx;
-              renderModalBack(dossierTitle);
-              playTone(540, 0.035, "sine", 0.025);
-            });
-          });
-        } else {
-          tabsEl.classList.add("hidden");
-          tabsEl.innerHTML = "";
-        }
-      }
 
-      const match = modalCastMatches[activeFlipCastIdx];
       const { credit, person } = match;
       const isFollowing = getFollowingSet().has(person.id);
-      const roles = getPersonRoles(person);
-      const characterName = credit.character || dossierTitle || "";
-      const rolesHtml = roles.length
-        ? `<div class="person-roles">${roles.map((r) => `<span class="meta-badge person-role-badge">${esc(r)}</span>`).join("")}</div>`
-        : "";
+      const era = raw.variants?.find((variant) => variant.id === resolved._variantId);
+      const subtitle = [credit.character || resolved.title, era?.label].filter(Boolean).join(" · ");
+      const otherCredits = [...new Set(getPersonCredits(person.id)
+        .filter((item) => item.showId !== activeItem.id)
+        .map((item) => item.showTitle))].slice(0, 4);
 
+      portraitEl.innerHTML = renderPersonAvatarHtml(person, "modal-cast-avatar");
       bodyEl.innerHTML = `
-        <div class="modal-back-profile">
-          ${renderPersonAvatarHtml(person, "person-avatar-lg modal-back-avatar")}
-          <div class="modal-back-meta">
-            <h2 class="modal-title modal-back-name">${esc(person.name)}</h2>
-            ${rolesHtml}
-            ${characterName ? `<p class="modal-back-portraying"><span class="intel-label">PORTRAYING:</span> <span>${esc(characterName)}</span></p>` : ""}
-          </div>
+        <div class="modal-title-row">
+          <div><h2 class="modal-title modal-back-name">${esc(person.name)}</h2><p class="modal-subtitle">${esc(subtitle)}</p></div>
         </div>
-        ${person.bio ? `<p class="person-bio modal-back-bio">${esc(person.bio)}</p>` : ""}
-        <div class="modal-back-actions">
-          <button type="button" class="util-btn person-follow-btn${isFollowing ? " is-following" : ""}" id="ch-m-flip-follow" data-person-id="${esc(person.id)}" aria-pressed="${isFollowing}">${isFollowing ? "&#9733; FOLLOWING" : "&#9734; FOLLOW"}</button>
-          <button type="button" class="util-btn modal-flip-profile-btn" id="ch-m-flip-profile">FULL PROFILE &amp; CREDITS &rarr;</button>
+        ${person.bio ? `<p class="modal-briefing">${esc(person.bio)}</p>` : ""}
+        ${otherCredits.length ? `<div class="modal-panel">
+          <span class="intel-label">ALSO CREDITED IN</span>
+          <div class="chip-row">${otherCredits.map((title) => `<span class="chapter-chip">${esc(title)}</span>`).join("")}</div>
+        </div>` : ""}
+        <div class="modal-actions-bar">
+          <div class="modal-nav-group">
+            <button type="button" class="util-btn person-follow-btn${isFollowing ? " is-following" : ""}" id="ch-m-flip-follow" data-person-id="${esc(person.id)}" aria-pressed="${isFollowing}">${isFollowing ? "&#9733; FOLLOWING" : "&#9734; FOLLOW"}</button>
+            <button type="button" class="util-btn" id="ch-m-flip-profile">FULL PROFILE &amp; CREDITS &rarr;</button>
+          </div>
         </div>
       `;
 
-      const followBtn = $("ch-m-flip-follow");
-      if (followBtn) {
-        followBtn.addEventListener("click", () => {
-          toggleFollowPerson(person.id);
-        });
-      }
-      const profileBtn = $("ch-m-flip-profile");
-      if (profileBtn) {
-        profileBtn.addEventListener("click", () => {
-          openPersonModal(person.id);
-        });
-      }
+      $("ch-m-flip-follow").addEventListener("click", () => toggleFollowPerson(person.id));
+      $("ch-m-flip-profile").addEventListener("click", () => openPersonModal(person.id));
     }
 
-    function openModal(raw, preserveLens = false) {
+    function openModal(raw, preserveLens = false, keepCastFace = false) {
       const keepLens = preserveLens && $("ch-modal") && $("ch-modal").classList.contains("is-lens-open");
       const d = resolveEntry(raw);
       filmModalState = null;
@@ -3857,35 +3882,16 @@
       if (!keepLens) resetLensState();
       recordRecentDossier(activeItem, d);
 
-      // Cast lookup for active dossier
-      const castList = (activeItem && activeItem.credits && Array.isArray(activeItem.credits.cast))
-        ? activeItem.credits.cast
-        : [];
+      const castList = Array.isArray(activeItem?.credits?.cast) ? activeItem.credits.cast : [];
       modalCastMatches = castList
-        .filter((c) => c && (c.dossierId === d.id || c.dossierId === raw.id))
-        .map((c) => ({ credit: c, person: peopleMap[c.personId] || null }))
-        .filter((m) => m.person);
+        .filter((credit) => credit?.dossierId === raw.id)
+        .map((credit) => ({ credit, person: peopleMap[credit.personId] }))
+        .filter(({ person }) => person);
       activeFlipCastIdx = 0;
-      if (modalCastMatches.length > 1 && raw.variants && raw.variants.length) {
-        const activeVar = raw.variants.find((v) => v.id === d._variantId);
-        const vTokens = [
-          activeVar && activeVar.label,
-          activeVar && activeVar.id,
-          activeVar && activeVar.eraMatch,
-        ]
-          .filter(Boolean)
-          .map((t) => String(t).toLowerCase());
-        const matchIdx = modalCastMatches.findIndex((m) => {
-          const hay = `${m.credit.character || ""} ${m.credit.role || ""} ${m.credit.variantId || ""}`.toLowerCase();
-          return vTokens.some((tok) => hay.includes(tok));
-        });
-        if (matchIdx !== -1) activeFlipCastIdx = matchIdx;
-      }
 
-      setModalFlipped(false);
-      const flipBtn = $("ch-m-flip-btn");
-      if (flipBtn) flipBtn.classList.toggle("hidden", modalCastMatches.length === 0);
-      renderModalBack(d.title);
+      setModalFlipped(keepCastFace);
+      $("ch-m-flip-btn").classList.toggle("hidden", !modalCastMatches.length);
+      if (modalCastMatches.length) renderModalBack(raw, d);
 
       const isPinned = getPinnedSet().has(d.id);
       const mp = $("ch-m-pin");
@@ -3894,25 +3900,7 @@
       if (mMed) { mMed.classList.add("hidden"); mMed.textContent = ""; mMed.removeAttribute("data-medium"); }
       const mOpenArch = $("ch-m-open-archive");
       if (mOpenArch) { mOpenArch.classList.add("hidden"); mOpenArch.onclick = null; }
-      const mv = $("ch-m-variants");
-      if (mv) {
-        if (raw.variants && raw.variants.length) {
-          mv.classList.remove("hidden");
-          mv.innerHTML = raw.variants
-            .map((v) => `<button class="variant-btn${v.id === d._variantId ? " active" : ""}" data-variant="${v.id}">${v.label}</button>`)
-            .join("");
-          mv.querySelectorAll(".variant-btn").forEach((vb) => {
-            vb.addEventListener("click", () => {
-              selectedVariants[raw.id] = vb.dataset.variant;
-              renderCurrentView();
-              openModal(raw, true);
-            });
-          });
-        } else {
-          mv.classList.add("hidden");
-          mv.innerHTML = "";
-        }
-      }
+      renderModalVariants("ch-m-variants", raw, d);
       $("ch-m-emblem").innerHTML = getIcon(d.iconKey);
       const modalCardEl = $("ch-modal").querySelector(".modal-card-front");
       const flipInnerEl = $("ch-modal-flip-inner");
