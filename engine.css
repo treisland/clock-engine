@@ -3699,3 +3699,10 @@ body.board-fullscreen-open {
 .credits-lens-card p { margin: 0 0 .55rem; }
 .credits-lens-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
 .credit-source { color: inherit; text-decoration: underline; text-underline-offset: .2em; }
+.board-watch-controls { position: sticky; top: -1rem; z-index: 4; flex-wrap: wrap; padding: .55rem; background: var(--bg-void, #0b0d12); }
+
+.board-watch-panel { max-height: min(72vh, 800px); overscroll-behavior: contain; }
+.board-view.is-fullscreen .board-watch-panel { flex: 1; max-height: none; }
+.board-watch-lanes { cursor: grab; }
+.board-watch-card { cursor: auto; }
+.board-watch-panel.is-panning, .board-watch-panel.is-panning * { cursor: grabbing; user-select: none; }
