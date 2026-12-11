@@ -1035,6 +1035,22 @@ body.is-compact-hud .time-sep {
   z-index: 3;
 }
 
+.board-node-pinned {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #0a0e18;
+  color: var(--accent-gold);
+  font-size: 15px;
+  line-height: 1;
+  pointer-events: none;
+}
+
 .board-node-thumb {
   height: 124px;
   max-height: 124px;

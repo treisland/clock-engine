@@ -183,7 +183,7 @@
                 <button class="util-btn" id="ch-view-board">BOARD</button>
                 <button class="util-btn hidden" id="ch-view-episodes">EPISODES</button>
               </div>
-              <button class="util-btn" id="ch-btn-pinned" aria-pressed="false" title="Show pinned entries">&#9733; PINNED <span class="count-badge" id="ch-pinned-count">0</span></button>
+              <button class="util-btn" id="ch-btn-pinned" aria-pressed="false" title="Toggle pinned entries (Board: Shift+P)">&#9733; PINNED <span class="count-badge" id="ch-pinned-count">0</span></button>
               <button class="util-btn" id="ch-btn-autoplay" aria-pressed="false">AUTO-PLAY</button>
             </div>
           </div>
@@ -229,7 +229,7 @@
             <div class="board-filters" role="group" aria-label="Dossier filters">
               <div class="board-filter-row">
                 <div class="filter-pills" id="ch-board-filter-pills" role="group" aria-label="Dossier categories"></div>
-                <button class="util-btn" type="button" id="ch-board-pinned" aria-pressed="false" title="Show pinned entries">&#9733; PINNED <span class="count-badge" id="ch-board-pinned-count">0</span></button>
+                <button class="util-btn" type="button" id="ch-board-pinned" aria-keyshortcuts="Shift+P" aria-pressed="false" title="Toggle pinned entries (Board: Shift+P)">&#9733; PINNED <span class="count-badge" id="ch-board-pinned-count">0</span></button>
                 <span class="mono-label board-filter-count" id="ch-board-filter-count" role="status"></span>
               </div>
               <div class="board-filter-context hidden" id="ch-board-filter-context">
@@ -398,7 +398,7 @@
                       <button type="button" class="util-btn inst-modal-open-archive hidden" id="ch-m-open-archive">OPEN ARCHIVE &rarr;</button>
                       <button class="util-btn hidden" id="ch-m-lens" aria-pressed="false">&#9678; LENS (0)</button>
                       <button class="util-btn" id="ch-m-compare">COMPARE</button>
-                      <button class="util-btn" id="ch-m-pin" aria-pressed="false">&#9733; PIN</button>
+                      <button class="util-btn" id="ch-m-pin" aria-keyshortcuts="P" aria-pressed="false">&#9733; PIN</button>
                       <button class="util-btn" id="ch-m-share">COPY SHARE LINK</button>
                     </div>
                   </div>
@@ -476,6 +476,8 @@
             <div class="shortcut-row"><span>Reveal Cast / Flip Card (Dossier Open)</span><span><kbd>R</kbd></span></div>
             <div class="shortcut-row"><span>Board: Focus / Unfocus Card</span><span><kbd>F</kbd></span></div>
             <div class="shortcut-row"><span>Board: Zoom In / Out / Fit All</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
+            <div class="shortcut-row"><span>Pin / Unpin Open or Focused Board Dossier</span><span><kbd>P</kbd></span></div>
+            <div class="shortcut-row"><span>Board: Toggle Pinned Filter</span><span><kbd>Shift+P</kbd></span></div>
             <div class="shortcut-row"><span>Board: Toggle Full Screen</span><span><kbd>M</kbd></span></div>
             <div class="shortcut-row"><span>Focus Search Bar</span><span><kbd>/</kbd></span></div>
             <div class="shortcut-row"><span>Toggle This Overlay</span><span><kbd>?</kbd></span></div>
@@ -634,18 +636,23 @@
       $("ch-board-pinned-count").textContent = count;
     }
 
-    function togglePin(id) {
+    function togglePin(entry) {
+      const { id, title } = resolveEntry(entry);
+      const focusedId = document.activeElement?.closest(".board-node")?.dataset.id;
+      const focusedIndex = filteredEntries.findIndex((d) => d.id === focusedId);
       const set = getPinnedSet();
-      if (set.has(id)) set.delete(id); else set.add(id);
+      const isPinned = !set.has(id);
+      if (isPinned) set.add(id); else set.delete(id);
       savePinnedSet(set);
       updatePinnedCount();
       if (modalEntry && modalEntry.id === id) {
         const mp = $("ch-m-pin");
-        const isPinned = set.has(id);
         mp.setAttribute("aria-pressed", String(isPinned));
         mp.textContent = isPinned ? "★ PINNED" : "★ PIN";
       }
       if (pinnedOnly) applyFilters(); else renderCurrentView();
+      if (focusedIndex >= 0) restoreBoardPinFocus(focusedId, focusedIndex);
+      showToast(`${isPinned ? "Pinned" : "Unpinned"} ${title}`);
       playTone(640, 0.04);
     }
 
@@ -663,12 +670,17 @@
       playTone(580, 0.04);
     });
 
+    function togglePinnedFilter() {
+      const focusedId = document.activeElement?.closest(".board-node")?.dataset.id;
+      const focusedIndex = filteredEntries.findIndex((d) => d.id === focusedId);
+      pinnedOnly = !pinnedOnly;
+      applyFilters();
+      if (focusedIndex >= 0) restoreBoardPinFocus(focusedId, focusedIndex);
+      playTone(540, 0.04);
+    }
+
     ["ch-btn-pinned", "ch-board-pinned"].forEach((id) => {
-      $(id).addEventListener("click", () => {
-        pinnedOnly = !pinnedOnly;
-        applyFilters();
-        playTone(540, 0.04);
-      });
+      $(id).addEventListener("click", togglePinnedFilter);
     });
 
     function pad2(n) { return String(n).padStart(2, "0"); }
@@ -3129,7 +3141,7 @@
         });
         const pinBtn = card.querySelector(".card-pin-btn");
         if (pinBtn) {
-          pinBtn.addEventListener("click", (e) => { e.stopPropagation(); togglePin(d.id); });
+          pinBtn.addEventListener("click", (e) => { e.stopPropagation(); togglePin(d); });
         }
         card.addEventListener("click", () => {
           if (didDragMove) return;
@@ -3508,6 +3520,7 @@
       surfaceEl.style.height = `${totalH}px`;
       svgEl.setAttribute("viewBox", `0 0 ${width} ${totalH}`);
 
+      const pins = getPinnedSet();
       entries.forEach((d, idx) => {
         const { x, y } = posMap[d.id];
 
@@ -3526,6 +3539,7 @@
 
         node.innerHTML = `
           <div class="board-pin" aria-hidden="true"></div>
+          ${!locked && pins.has(d.id) ? '<span class="board-node-pinned" role="img" aria-label="Pinned">&#9733;</span>' : ""}
           <div class="board-node-thumb">${thumbHtml}</div>
           <div class="board-node-meta">
             <span class="board-node-title">${locked ? "[REDACTED]" : d.title}</span>
@@ -4255,7 +4269,7 @@
 
     $("ch-m-prev").addEventListener("click", () => stepModal(-1));
     $("ch-m-next").addEventListener("click", () => stepModal(1));
-    $("ch-m-pin").addEventListener("click", () => { if (modalEntry) togglePin(modalEntry.id); });
+    $("ch-m-pin").addEventListener("click", () => { if (modalEntry) togglePin(modalEntry); });
     $("ch-m-share").addEventListener("click", async () => {
       const url = buildShareUrl(activeItem && activeItem.id, modalEntry && modalEntry.id);
       copyShareUrl(url, "DOSSIER SHARE LINK COPIED");
@@ -4728,6 +4742,26 @@
       if (el && typeof el.focus === "function") el.focus({ preventScroll: true });
     }
 
+    function restoreBoardPinFocus(id, previousIndex) {
+      const retainedIndex = filteredEntries.findIndex((entry) => entry.id === id);
+      if (retainedIndex >= 0) {
+        activeIndex = retainedIndex;
+        focusBoardNodeDom(id);
+        return;
+      }
+
+      const start = Math.min(previousIndex, filteredEntries.length);
+      const next = [...filteredEntries.slice(start), ...filteredEntries.slice(0, start)]
+        .find((entry) => !isLocked(resolveEntry(entry)));
+      if (next) {
+        activeIndex = filteredEntries.indexOf(next);
+        focusBoardNode(next.id);
+        focusBoardNodeDom(next.id);
+      } else {
+        $(boardFullscreen ? "ch-board-pinned" : "ch-btn-pinned").focus();
+      }
+    }
+
     function stepBoardSelection(delta) {
       if (!filteredEntries.length) return;
       let next = activeIndex + delta;
@@ -4931,6 +4965,24 @@
       }
 
       const lowerKey = e.key.toLowerCase();
+      if (lowerKey === "p" && !e.repeat && !e.defaultPrevented && !e.target.isContentEditable &&
+          activeItem && !root.querySelector(".app-shell.is-hub-home")) {
+        if (e.shiftKey && viewMode === "board") {
+          e.preventDefault();
+          togglePinnedFilter();
+          return;
+        }
+        if (!e.shiftKey) {
+          const focusedId = viewMode === "board" ? e.target.closest?.(".board-node")?.dataset.id : null;
+          const entry = modalVisible ? modalEntry : filteredEntries.find((d) => d.id === focusedId);
+          if (entry && !isLocked(resolveEntry(entry))) {
+            e.preventDefault();
+            togglePin(entry);
+            return;
+          }
+        }
+      }
+
       if (viewMode === "board" && lowerKey === "m" && window.innerWidth >= 900 && (boardFullscreen || filteredEntries.length)) {
         e.preventDefault();
         setBoardFullscreen(!boardFullscreen);
