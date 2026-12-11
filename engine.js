@@ -628,6 +628,28 @@
       btn.classList.toggle("hidden", Object.keys(saved).length === 0);
     }
 
+    function hasCardIntel(entry) {
+      return [entry.intelLabel, entry.intelValue].every(value =>
+        typeof value === "string" && value.trim() && !/^(undefined|null|n\/?a|tbd|unknown|—)$/i.test(value.trim())
+      );
+    }
+
+    function setDrawerIntel(label, value, enabled = true) {
+      const heading = $("ch-m-ilabel");
+      heading.parentElement.classList.toggle("hidden", !enabled);
+      heading.textContent = enabled ? label : "";
+      $("ch-m-ival").textContent = enabled ? value : "";
+    }
+
+    function connectionDetails(from, to) {
+      const outward = (from.relationships || []).find(relation => relation.dossierId === to.id);
+      const inward = (to.relationships || []).find(relation => relation.dossierId === from.id);
+      return {
+        label: outward?.label || inward?.label,
+        minSeason: Math.max(outward?.minSeason || 1, inward?.minSeason || 1)
+      };
+    }
+
     function resolveEntry(d) {
       if (!d || !d.variants || !d.variants.length) return d;
       const selection = d.variants.find((variant) => variant.id === selectedVariants[d.id]);
@@ -714,6 +736,12 @@
     }
     function getEntries(item) { return (item && (item.dossiers || item.briefings)) || []; }
     function getSector(entry) { return entry.era || entry.universe || entry.sector || ""; }
+
+    function getFilterSectors(entry) {
+      const groups = Object.entries(activeItem?.dossierFilterGroups || {})
+        .filter(([, ids]) => ids.includes(entry.id)).map(([label]) => label);
+      return groups.length ? groups : [getSector(entry)].filter(Boolean);
+    }
     function entryHasBranch(d, branchId) {
       if (!d || !branchId) return false;
       if (Array.isArray(d.branches)) return d.branches.includes(branchId);
@@ -1011,6 +1039,7 @@
       if (seasonal) {
         (item.seasons || []).forEach((season) => {
           addLevel(season.season || season.number || 1);
+          [season.overview?.minSeason, season.overview?.coverMinSeason, season.overview?.trailerMinSeason].forEach(addLevel);
           (season.episodes || []).forEach((episode) => addLevel(episode.minSeason));
         });
       }
@@ -1021,6 +1050,7 @@
         });
       });
 
+      (cfg.catalog || []).find(entry => entry.id === item.id)?.overviewLens?.forEach(note => addLevel(note.minSeason));
       (item.watchOrder || []).forEach((entry) => addLevel(entry.minSeason));
       (item.installments || []).forEach((branch) => {
         (branch.films || []).forEach((film) => addLevel(film.minSeason));
@@ -1057,11 +1087,10 @@
       setSpoilerLevel(manualSpoilerValue);
     }
 
-    function syncSpoilerFromWatched() {
-      if (!activeItem || cfg.gateMode !== "spoiler" || !getSyncSpoiler()) return;
-      const watched = getWatchedEpisodesSet(activeItem.id);
+    function getWatchedSpoilerLevel(item) {
+      const watched = getWatchedEpisodesSet(item.id);
       let maxSeason = 1;
-      (activeItem.seasons || []).forEach((sObj) => {
+      (item.seasons || []).forEach((sObj) => {
         const sNum = sObj.season || sObj.number || 1;
         (sObj.episodes || []).forEach((ep, i) => {
           const epNum = ep.episode || ep.number || (i + 1);
@@ -1069,7 +1098,20 @@
           if (watched.has(code)) maxSeason = Math.max(maxSeason, sNum, ep.minSeason || 1);
         });
       });
-      setSpoilerLevel(maxSeason);
+      return maxSeason;
+    }
+
+    function syncSpoilerFromWatched() {
+      if (!activeItem || cfg.gateMode !== "spoiler" || !getSyncSpoiler()) return;
+      setSpoilerLevel(getWatchedSpoilerLevel(activeItem));
+    }
+
+    function getCatalogSpoilerLevel(id) {
+      if (cfg.gateMode !== "spoiler") return Infinity;
+      const item = cfg.items[id];
+      if (!item) return 1;
+      const limit = item.seasons?.length && getSyncSpoiler() ? getWatchedSpoilerLevel(item) : manualSpoilerValue;
+      return getSpoilerOptions(item).find(option => option.value <= limit)?.value || 1;
     }
 
     if (cfg.gateMode && cfg.gateMode !== "none" && $("ch-gate-select")) {
@@ -1084,7 +1126,14 @@
         }
         if (hubHomeActive) renderDirectory();
         if (cfg.gateMode === "signal") applyFilters();
-        else renderCurrentView();
+        else {
+          renderCurrentView();
+          if (modalEntry && !isLocked(resolveEntry(modalEntry))) {
+            openModal(modalEntry, true, $("ch-modal").classList.contains("is-flipped"));
+          } else if (modalEntry || filmModalState) {
+            closeModal(true);
+          }
+        }
       });
     }
 
@@ -1181,6 +1230,7 @@
       { key: "creators", label: "CREATORS" },
       { key: "directors", label: "DIRECTORS" },
       { key: "writers", label: "WRITERS" },
+      { key: "crew", label: "ADDITIONAL CREW" },
       { key: "cast", label: "CAST" },
     ];
     const FOLLOW_STORAGE_KEY = "lore-clock:following";
@@ -1252,10 +1302,11 @@
       const variant = dossier?.variants?.find(entry => entry.id === credit.variantId);
       const season = item.seasons?.find(entry => (entry.season || entry.number) === credit.season);
       const episode = season?.episodes?.find((entry, index) => (entry.episode || entry.number || index + 1) === credit.episode);
-      return !isLocked({ minSeason: Math.max(
+      const level = item.id === activeItem?.id ? gateValue : getCatalogSpoilerLevel(item.id);
+      return cfg.gateMode !== "spoiler" || Math.max(
         credit.minSeason || 1, dossier?.minSeason || 1, variant?.minSeason || 1,
         episode?.minSeason || credit.season || 1
-      ) });
+      ) <= level;
     }
 
     function sourceLink(url, label) {
@@ -1323,6 +1374,7 @@
                 role: entry.role || "",
                 character: entry.character || "",
                 dossierId: entry.dossierId || "",
+                variantId: entry.variantId || "",
               });
             }
           });
@@ -1379,7 +1431,7 @@
       const creditsHtml = credits.length
         ? `<div class="person-credits-list">${credits
             .map((c) => {
-              const roleText = c.character ? `as ${c.character}` : c.role || c.sectionLabel;
+              const roleText = [c.character && `as ${c.character}`, c.role].filter(Boolean).join(" · ") || c.sectionLabel;
               return `
                 <div class="person-credit-row">
                   <div class="person-credit-info">
@@ -1388,7 +1440,7 @@
                   </div>
                   <div class="person-credit-actions">
                     <button type="button" class="util-btn person-jump-show" data-show-id="${esc(c.showId)}">OPEN SHOW &rarr;</button>
-                    ${c.dossierId ? `<button type="button" class="connection-chip person-jump-dossier" data-show-id="${esc(c.showId)}" data-dossier-id="${esc(c.dossierId)}">DOSSIER &rarr;</button>` : ""}
+                    ${c.dossierId ? `<button type="button" class="connection-chip person-jump-dossier" data-show-id="${esc(c.showId)}" data-dossier-id="${esc(c.dossierId)}" data-variant-id="${esc(c.variantId)}">DOSSIER &rarr;</button>` : ""}
                   </div>
                 </div>
               `;
@@ -1445,7 +1497,7 @@
           closePersonModal();
           closeCreditsModal();
           if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
-          openShowAndDossier(showId, dossierId);
+          openShowAndDossier(showId, dossierId, btn.dataset.variantId);
         });
       });
 
@@ -1469,7 +1521,7 @@
           .map((entry) => {
             const person = peopleMap[entry.personId] || { id: entry.personId, name: entry.personId };
             const isFollowed = followingSet.has(person.id);
-            const subText = entry.character ? `as ${entry.character}` : entry.role || "";
+            const subText = [entry.character && `as ${entry.character}`, entry.role].filter(Boolean).join(" · ");
             const hasDossier = Boolean(entry.dossierId && entries.some((x) => x.id === entry.dossierId));
             return `
               <div class="credit-card" role="button" tabindex="0" data-person-id="${esc(person.id)}">
@@ -1480,7 +1532,7 @@
                     <span class="credit-follow-badge${isFollowed ? " is-following" : ""}" title="${isFollowed ? "Following" : "Not following"}">${isFollowed ? "&#9733;" : "&#9734;"}</span>
                   </div>
                   ${subText ? `<span class="credit-card-role">${esc(subText)}</span>` : ""}
-                  ${hasDossier ? `<div class="credit-card-actions"><button type="button" class="connection-chip credit-dossier-btn" data-dossier-id="${esc(entry.dossierId)}">DOSSIER &rarr;</button></div>` : ""}
+                  ${hasDossier ? `<div class="credit-card-actions"><button type="button" class="connection-chip credit-dossier-btn" data-dossier-id="${esc(entry.dossierId)}" data-variant-id="${esc(entry.variantId || "")}">DOSSIER &rarr;</button></div>` : ""}
                 </div>
               </div>
             `;
@@ -1518,7 +1570,7 @@
           e.stopPropagation();
           const dossierId = btn.dataset.dossierId;
           closeCreditsModal();
-          openShowAndDossier(activeItem.id, dossierId);
+          openShowAndDossier(activeItem.id, dossierId, btn.dataset.variantId);
         });
       });
     }
@@ -2711,7 +2763,7 @@
       sf.innerHTML = `<option value="all">${cfg.sectorLabel || "ALL ZONES"}</option>`;
       const sectorSet = new Set();
       entries.forEach((d) => {
-        if (getSector(d)) sectorSet.add(getSector(d));
+        getFilterSectors(d).forEach(sector => sectorSet.add(sector));
         (d.variants || []).forEach((v) => { if (v.eraMatch) sectorSet.add(v.eraMatch); });
       });
       Array.from(sectorSet).forEach((s) => {
@@ -2758,7 +2810,7 @@
         if (currentSector !== "all" && matchVariantEra) {
           selectedVariants[d.id] = matchVariantEra.id;
         }
-        const mSec = currentSector === "all" || getSector(d) === currentSector || Boolean(matchVariantEra);
+        const mSec = currentSector === "all" || getFilterSectors(d).includes(currentSector) || Boolean(matchVariantEra);
         const mSig = cfg.gateMode === "signal" ? (d.signalLevel || 1) >= gateValue : true;
         const mPin = !pinnedOnly || pins.has(d.id);
         const mQ = !q || d.title.toLowerCase().includes(q) || d.subtitle.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q) || getSector(d).toLowerCase().includes(q);
@@ -2901,7 +2953,7 @@
         return `<button type="button" class="util-btn ep-season-tab${num === sNum ? " active" : ""}" data-season="${num}">S${num}</button>`;
       }).join("");
 
-      const viewingGuide = activeItem.viewingGuide || [];
+      const viewingGuide = (activeItem.viewingGuide || []).filter(note => !isLocked(note));
       container.innerHTML = `
         ${viewingGuide.length ? `<details class="ep-card"><summary>WATCH ORDER &amp; EDITION NOTES</summary><ol>${viewingGuide.map(({ title, note }) => `<li><strong>${esc(title)}</strong> — ${esc(note)}</li>`).join("")}</ol></details>` : ""}
         <div class="ep-toolbar">
@@ -3558,7 +3610,7 @@
             <div><h2 class="card-title">${d.title}</h2><p class="card-subtitle">${d.subtitle}</p></div>
             <div class="card-badges"><span class="meta-badge">${getSector(d)}</span><span class="meta-badge">${d.status}</span></div>
             <p class="card-summary">${d.summary}</p>
-            <div class="card-intel"><span class="intel-label">${d.intelLabel}</span><span class="intel-value">${d.intelValue}</span></div>
+            ${!locked && hasCardIntel(d) ? `<div class="card-intel"><span class="intel-label">${esc(d.intelLabel)}</span><span class="intel-value">${esc(d.intelValue)}</span></div>` : ""}
           </div>
           ${pinHtml}`;
         card.querySelectorAll(".variant-btn").forEach((vb) => {
@@ -4188,12 +4240,14 @@
 
       const entries = filteredEntries.map(resolveEntry);
       const neighbors = new Set(boardNeighbors || []);
+      const byId = new Map(entries.map(entry => [entry.id, entry]));
       if (boardNeighbors) entries.filter(entry => !isLocked(entry)).forEach(entry => {
-        if (boardNeighbors.has(entry.id)) {
-          (entry.connections || []).forEach(id => neighbors.add(id));
-        } else if ((entry.connections || []).some(id => boardNeighbors.has(id))) {
-          neighbors.add(entry.id);
-        }
+        (entry.connections || []).forEach(id => {
+          const other = byId.get(id);
+          if (!other || isLocked(other) || isLocked(connectionDetails(entry, other))) return;
+          if (boardNeighbors.has(entry.id)) neighbors.add(id);
+          if (boardNeighbors.has(id)) neighbors.add(entry.id);
+        });
       });
       const visibleNode = entry => !boardNeighbors || (!isLocked(entry) && neighbors.has(entry.id));
       const neighborsButton = $("ch-board-neighbors");
@@ -4511,7 +4565,10 @@
       const seenPairs = new Set();
       entries.forEach((d) => {
         (d.connections || []).forEach((cid) => {
-          if (!posMap[cid] || isLocked(d) || nodeEls[d.id]?.hidden || nodeEls[cid]?.hidden || isLocked(entries.find(entry => entry.id === cid))) return;
+          const target = byId.get(cid);
+          if (!target || !posMap[cid] || isLocked(d) || isLocked(target) || nodeEls[d.id]?.hidden || nodeEls[cid]?.hidden) return;
+          const relation = connectionDetails(d, target);
+          if (isLocked(relation)) return;
           const pairKey = [d.id, cid].sort().join("::");
           if (seenPairs.has(pairKey)) return;
           seenPairs.add(pairKey);
@@ -4520,12 +4577,23 @@
           line.dataset.a = d.id;
           line.dataset.b = cid;
           svgEl.appendChild(line);
-          edgeList.push({ a: d.id, b: cid, line });
+          let label;
+          if (boardNeighbors && relation.label) {
+            label = document.createElementNS(svgEl.namespaceURI, "text");
+            label.setAttribute("class", "board-relationship-label");
+            label.textContent = relation.label;
+            svgEl.appendChild(label);
+          }
+          edgeList.push({ a: d.id, b: cid, line, label });
         });
       });
 
       function drawStrings() {
-        edgeList.forEach(({ a, b, line }) => {
+        edgeList.forEach(({ a, b, line, label }) => {
+          if (label) {
+            label.setAttribute("x", (posMap[a].x + posMap[b].x) / 2);
+            label.setAttribute("y", (posMap[a].y + posMap[b].y) / 2 - 58);
+          }
           line.setAttribute("x1", posMap[a].x);
           line.setAttribute("y1", posMap[a].y - 52);
           line.setAttribute("x2", posMap[b].x);
@@ -4732,7 +4800,7 @@
       const { credit, person } = match;
       const isFollowing = getFollowingSet().has(person.id);
       const era = raw.variants?.find((variant) => variant.id === resolved._variantId);
-      const subtitle = [credit.character || resolved.title, era?.label].filter(Boolean).join(" · ");
+      const subtitle = [credit.character || resolved.title, era?.label, credit.role].filter(Boolean).join(" · ");
       const otherCredits = [...new Set(getPersonCredits(person.id)
         .filter((item) => item.showId !== activeItem.id)
         .map((item) => item.showTitle))].slice(0, 4);
@@ -4816,7 +4884,7 @@
       $("ch-m-title").textContent = d.title; $("ch-m-sub").textContent = d.subtitle;
       $("ch-m-sector").textContent = getSector(d); $("ch-m-status").textContent = d.status;
       $("ch-m-brief").textContent = d.briefing || d.summary;
-      $("ch-m-ilabel").textContent = d.intelLabel; $("ch-m-ival").textContent = d.intelValue;
+      setDrawerIntel(d.intelLabel, d.intelValue, !isLocked(d) && hasCardIntel(d));
 
       const chips = $("ch-m-chips"); chips.innerHTML = "";
       (d.appearances || []).forEach((ch) => { const s = document.createElement("span"); s.className = "chapter-chip"; s.textContent = ch; chips.appendChild(s); });
@@ -4824,9 +4892,13 @@
 
       const conns = $("ch-m-conns"); conns.innerHTML = "";
       (d.connections || []).forEach((cid) => {
-        const target = getEntries(activeItem).find((x) => x.id === cid);
-        if (!target || isLocked(target)) return;
+        const rawTarget = getEntries(activeItem).find(x => x.id === cid);
+        if (!rawTarget) return;
+        const target = resolveEntry(rawTarget);
+        const relation = connectionDetails(d, target);
+        if (isLocked(target) || isLocked(relation)) return;
         const btn = document.createElement("button"); btn.className = "connection-chip"; btn.textContent = `${target.title} →`;
+        if (relation.label) btn.title = relation.label;
         btn.addEventListener("click", () => {
           let ti = filteredEntries.findIndex((x) => x.id === cid);
           if (ti === -1) { resetFilters(); ti = filteredEntries.findIndex((x) => x.id === cid); }
@@ -5036,9 +5108,13 @@
         }
       }
 
-      $("ch-m-brief").textContent = getInstallmentSummary(film);
-      $("ch-m-ilabel").textContent = "RELEASE & RUNTIME";
-      $("ch-m-ival").textContent = [film.year, film.runtime].filter(Boolean).join(" • ") || "FEATURE FILM";
+      const brief = $("ch-m-brief");
+      const summary = getInstallmentSummary(film);
+      const notes = isLocked(film) ? [] : [["Why watch", film.whyWatch], ["Connects to", film.connectsTo]];
+      brief.textContent = [summary, ...notes.filter(([, value]) => value).map(([label, value]) => `${label} · ${value}`)]
+        .filter(Boolean).join("\n\n");
+      setDrawerIntel("RELEASE & RUNTIME", [film.year || film.releaseDate, film.runtime].filter(Boolean).join(" • ") ||
+        getInstallmentMediumLabel(film.medium) || "FEATURE FILM");
 
       const chips = $("ch-m-chips");
       if (chips) {
@@ -6267,7 +6343,13 @@
 
     function openViewingRoute(params) {
       if (selectEpisodeSeason(Number(params.get("season")))) return;
-      if (params.get("view") === "episodes" && !$("ch-view-episodes").classList.contains("hidden")) setViewMode("episodes");
+      if (params.get("view") === "episodes" && !$("ch-view-episodes").classList.contains("hidden")) {
+        const branch = params.get("branch");
+        if (branch && activeItem.installments?.some((entry, index) => installmentBranchId(entry, index) === branch)) {
+          activeInstallmentBranch = branch;
+        }
+        setViewMode("episodes");
+      }
     }
 
     const params = new URLSearchParams(window.location.search);
@@ -6281,6 +6363,7 @@
       if (!initialCard) openViewingRoute(params);
       openCardFromUrl(initialCard);
     }
+    return { getCatalogSpoilerLevel };
   }
 
   window.ClockHub = { init };
