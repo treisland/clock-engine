@@ -3659,3 +3659,59 @@ body.board-fullscreen-open {
     flex: 0 0 auto;
   }
 }
+
+.board-view.is-watch-mode #ch-board-canvas,
+.board-view.is-watch-mode .board-zoom-controls,
+.board-view.is-watch-mode .board-filters,
+.board-view.is-watch-mode .board-layout-bar,
+.board-view.is-watch-mode #ch-board-neighbors,
+.board-node[hidden] { display: none; }
+.board-watch-panel { display: flex; flex-direction: column; gap: .5rem; min-height: 0; }
+.board-watch-controls { display: flex; gap: .8rem; align-items: center; margin-bottom: 1rem; }
+.board-watch-lanes { display: grid; gap: 1rem; width: max-content; transform-origin: 0 0; }
+.board-watch-lanes.has-shared-start { grid-template-columns: 12rem 1fr; }
+.board-watch-lanes.has-shared-start section { grid-column: 2; }
+.board-watch-shared { grid-area: 1 / 1 / span 3 / 2; align-self: start; margin-top: 3rem; }
+.board-watch-flow { display: flex; align-items: stretch; gap: 2rem; }
+.board-watch-card { position: relative; width: 12rem; display: grid; align-content: start; gap: .25rem; border: 1px solid rgba(255,255,255,.17); border-radius: 10px; background: #10141e; padding: .35rem; }
+.board-watch-card img { width: 100%; height: 7rem; object-fit: contain; background: #0b0e16; border-radius: .35rem; pointer-events: none; }
+.board-watch-card .util-btn { white-space: normal; }
+.board-watch-open[aria-pressed="true"], .board-watch-card:focus-within { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+.board-watch-lanes { position: relative; padding: .6rem; }
+.watch-strings { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.watch-strings path { fill: none; stroke-width: 2.5; transition: opacity .15s; }
+.watch-strings path.is-muted { opacity: .18; }
+.watch-strings path.is-connected { stroke-width: 4; filter: drop-shadow(0 0 4px currentColor); }
+.board-watch-card.is-muted { opacity: .42; }
+.watch-string-legend { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
+.watch-legend-key::before { content: ""; display: inline-block; width: 1rem; height: .2rem; background: var(--path-color); vertical-align: middle; margin-right: .45rem; }
+.board-watch-card.is-connected { outline: 2px solid var(--accent-gold); z-index: 1; }
+.board-watch-card.is-dragging { z-index: 2; }
+.board-expand-connections { position: absolute; bottom: .15rem; right: .15rem; z-index: 2; }
+.ep-toolbar { flex-wrap: wrap; }
+
+.credits-lens { margin-block: 1rem; padding: .8rem; border: 1px solid var(--border-dim, #424853); border-radius: .65rem; }
+.credits-lens summary { cursor: pointer; font-weight: 700; }
+.credits-lens-card { margin-top: .75rem; padding: .7rem 0 0; border-top: 1px solid var(--border-dim, #424853); }
+.credits-lens-card h3 { font-size: 1rem; margin: 0 0 .35rem; }
+.credits-lens-card p { margin: 0 0 .55rem; }
+.credits-lens-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.credit-source { color: inherit; text-decoration: underline; text-underline-offset: .2em; }
+.board-watch-controls { flex-wrap: wrap; margin-bottom: 0; }
+.board-watch-canvas { height: min(72vh, 800px); }
+.board-view.is-fullscreen .board-watch-panel { flex: 1; }
+.board-view.is-fullscreen .board-watch-canvas { height: auto; }
+.board-watch-card:not([data-locked]), .board-watch-card:not([data-locked]) .board-watch-open { cursor: grab; }
+.board-watch-card.is-dragging, .board-watch-card.is-dragging .board-watch-open { cursor: grabbing; user-select: none; }
+.board-watch-open { text-align: left; font-weight: 700; }
+.board-watch-through { padding-block: .25rem; font-size: .65rem; }
+.board-watch-canvas.is-panning, .board-watch-canvas.is-panning * { cursor: grabbing; user-select: none; }
+
+.board-watch-canvas, .board-watch-canvas * { user-select: none; }
+.board-watch-card img { -webkit-user-drag: none; }
+.board-watch-through { justify-self: end; min-width: 1.8rem; font-size: 1rem; line-height: 1; }
+.board-watch-through[aria-pressed="true"] { color: var(--accent-primary); border-color: currentColor; }
+
+.watch-progress-actions { display: flex; justify-content: flex-end; gap: .3rem; }
+.watch-progress-actions .board-watch-through { display: inline-grid; place-items: center; }
+.watch-shared-progress { padding: .3rem; color: var(--text-muted, #aab4c4); }

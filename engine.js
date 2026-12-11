@@ -215,6 +215,8 @@
                   <button class="util-btn board-zoom-btn" id="ch-board-zoom-in" title="Zoom In (+)" aria-label="Zoom In">+</button>
                   <button class="util-btn board-zoom-reset" id="ch-board-zoom-reset" title="Zoom all the way back out / Fit all nodes (0)">FIT ALL</button>
                 </div>
+                <button class="util-btn hidden" type="button" id="ch-board-watch-mode" aria-pressed="false">Watch Order</button>
+                <button class="util-btn" type="button" id="ch-board-neighbors" aria-pressed="false">Connections only</button>
                 <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" title="Toggle Full-Screen Conspiracy Board (Desktop)">&#x26F6; FULL SCREEN</button>
               </div>
             </div>
@@ -239,6 +241,7 @@
               </div>
             </div>
             <div class="board-branch-bar hidden" id="ch-board-branch-bar" role="group" aria-label="Continuity branches"></div>
+            <div class="board-watch-panel hidden" id="ch-board-watch-panel" aria-label="Watch Order Board"></div>
             <div class="board-canvas" id="ch-board-canvas">
               <div class="board-empty hidden" id="ch-board-empty">
                 <p id="ch-board-empty-message"></p>
@@ -562,6 +565,14 @@
     let modalCastMatches = [];
     let activeFlipCastIdx = 0;
     let boardFullscreen = false;
+    let boardWatchMode = false;
+    let boardNeighbors = null;
+    let boardSavedCamera = null;
+    let boardWatchBranch = "";
+    let boardWatchSelection = null;
+    let boardWatchZoom = 1;
+    let boardWatchPan = null;
+    let boardWatchFocused = false;
     let hoveredBoardIdx = null;
     let drawerCloseTimer = null;
     const BOARD_MIN_SCALE = 0.35;
@@ -1236,6 +1247,64 @@
       return CREDIT_SECTIONS.some((sec) => Array.isArray(item.credits[sec.key]) && item.credits[sec.key].length > 0);
     }
 
+    function creditIsVisible(item, credit) {
+      const dossier = credit.dossierId && getEntries(item).find(entry => entry.id === credit.dossierId);
+      const variant = dossier?.variants?.find(entry => entry.id === credit.variantId);
+      const season = item.seasons?.find(entry => (entry.season || entry.number) === credit.season);
+      const episode = season?.episodes?.find((entry, index) => (entry.episode || entry.number || index + 1) === credit.episode);
+      return !isLocked({ minSeason: Math.max(
+        credit.minSeason || 1, dossier?.minSeason || 1, variant?.minSeason || 1,
+        episode?.minSeason || credit.season || 1
+      ) });
+    }
+
+    function sourceLink(url, label) {
+      if (typeof url !== "string" || !/^https:\/\//i.test(url)) return "";
+      return `<a class="credit-source" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} &nearr;</a>`;
+    }
+
+    function renderCreditsLens(person) {
+      const items = getAllShowsMap();
+      const cards = (person.creditsLens || []).filter(card =>
+        items[card.showId] && creditIsVisible(items[card.showId], card) && sourceLink(card.source, "Credit source")
+      );
+      if (!cards.length) return "";
+      return `<details class="credits-lens">
+        <summary>Credits Lens</summary>
+        ${cards.map(card => `<article class="credits-lens-card">
+          <h3>${esc(card.title)}</h3>
+          <p>${esc(card.summary)}</p>
+          <div class="credits-lens-actions">
+            ${sourceLink(card.source, "Credit source")}
+            ${card.dossierId ? `<button class="connection-chip" type="button" data-lens-show="${esc(card.showId)}"
+              data-lens-dossier="${esc(card.dossierId)}" data-lens-variant="${esc(card.variantId || "")}">Open dossier</button>` : ""}
+            ${card.season ? `<button class="connection-chip" type="button" data-lens-show="${esc(card.showId)}"
+              data-lens-season="${esc(card.season)}" data-lens-episode="${esc(card.episode || "")}">${card.episode ? "View episode" : "View episodes"}</button>` : ""}
+          </div>
+        </article>`).join("")}
+      </details>`;
+    }
+
+    function bindCreditsLens(container) {
+      container.querySelectorAll("[data-lens-show]").forEach(button => {
+        button.onclick = () => {
+          const { lensShow, lensDossier, lensVariant, lensSeason, lensEpisode } = button.dataset;
+          closePersonModal();
+          closeCreditsModal();
+          if (lensDossier) {
+            openShowAndDossier(lensShow, lensDossier, lensVariant);
+          } else if (lensSeason) {
+            loadItem(lensShow, false, lensShow !== activeItem?.id);
+            if (selectEpisodeSeason(Number(lensSeason)) && lensEpisode) {
+              const episode = $("ch-episodes").querySelector(`[data-episode-number="${CSS.escape(lensEpisode)}"]`);
+              episode?.scrollIntoView({ block: "nearest" });
+              episode?.focus({ preventScroll: true });
+            }
+          }
+        };
+      });
+    }
+
     function getPersonCredits(personId) {
       if (!personId) return [];
       const out = [];
@@ -1245,6 +1314,7 @@
           const list = Array.isArray(item.credits[sec.key]) ? item.credits[sec.key] : [];
           list.forEach((entry) => {
             if (entry && entry.personId === personId) {
+              if (!creditIsVisible(item, entry)) return;
               out.push({
                 showId: item.id || showId,
                 showTitle: item.title || showId,
@@ -1338,12 +1408,14 @@
             </div>
           </div>
         </div>
-        ${person.bio ? `<p class="person-bio">${esc(person.bio)}</p>` : ""}
+        ${person.bio ? `<p class="person-bio">${esc(person.bio)}</p>${sourceLink(person.bioSource, "Bio source")}` : ""}
         <div class="person-credits-section">
           <span class="intel-label">CREDITED ARCHIVES (${credits.length})</span>
           ${creditsHtml}
         </div>
+        ${renderCreditsLens(person)}
       `;
+      bindCreditsLens(body);
 
       const followBtn = body.querySelector("#ch-person-follow-btn");
       if (followBtn) {
@@ -1391,7 +1463,7 @@
       const entries = getEntries(activeItem);
 
       const sectionsHtml = CREDIT_SECTIONS.map((sec) => {
-        const list = Array.isArray(credits[sec.key]) ? credits[sec.key] : [];
+        const list = Array.isArray(credits[sec.key]) ? credits[sec.key].filter(entry => creditIsVisible(activeItem, entry)) : [];
         if (!list.length) return "";
         const itemsHtml = list
           .map((entry) => {
@@ -1525,11 +1597,15 @@
       return c.trailerUrl || c.trailerId || (item && (item.trailerUrl || item.trailerId)) || null;
     }
 
-    function openShowAndDossier(showId, cardId) {
+    function openShowAndDossier(showId, cardId, variantId) {
       loadItem(showId, false, hubHomeActive);
       if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
       const target = getEntries(activeItem).find((x) => x.id === cardId);
       if (!target) return;
+      if (variantId && target.variants?.some(variant => variant.id === variantId) &&
+          creditIsVisible(activeItem, { dossierId: cardId, variantId })) {
+        selectedVariants[cardId] = variantId;
+      }
       if (isLocked(resolveEntry(target))) {
         showToast("DOSSIER REDACTED BY SPOILER GUARD");
         return;
@@ -2253,6 +2329,8 @@
           const u = new URL(window.location.href);
           u.searchParams.delete(cfg.queryParam);
           u.searchParams.delete("card");
+          u.searchParams.delete("view");
+          u.searchParams.delete("season");
           if (pushHistory) window.history.pushState({ hubHome: true }, "", u.toString());
           else window.history.replaceState({ hubHome: true }, "", u.toString());
         } catch {}
@@ -2715,6 +2793,82 @@
     $("ch-search").addEventListener("input", (e) => { searchQuery = e.target.value; applyFilters(); });
     $("ch-reset").addEventListener("click", resetFilters);
 
+    let undoProgress = null;
+    let episodeSelection = null;
+    let orderSelection = null;
+
+    function appendOrderSelection(toolbar, render, entries, readProgress = getWatchedOrderSet) {
+      const add = (label, action, disabled = false) => {
+        const button = document.createElement("button");
+        button.className = "util-btn";
+        button.textContent = label;
+        button.disabled = disabled;
+        button.onclick = action;
+        toolbar.append(button);
+      };
+      add(orderSelection ? "Cancel selection" : "Select titles", () => {
+        orderSelection = orderSelection ? null : new Set();
+        render();
+      });
+      if (!orderSelection) return;
+      const keys = [...new Set(entries)].filter(key => orderSelection.has(key));
+      for (const watched of [true, false]) {
+        add(watched ? "Mark selected watched" : "Mark selected unwatched", () => {
+          bulkProgress(readProgress, saveWatchedOrderSet, keys, watched, render);
+        }, !keys.length);
+      }
+    }
+
+    function appendOrderCheckbox(card, key, render) {
+      if (!orderSelection) return;
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.dataset.orderSelection = key;
+      input.checked = orderSelection.has(key);
+      label.append(input, " Select title");
+      input.onchange = () => {
+        if (input.checked) orderSelection.add(key);
+        else orderSelection.delete(key);
+        render();
+        const replacement = [...document.querySelectorAll("[data-order-selection]")]
+          .find(option => option.getClientRects().length && option.dataset.orderSelection === key);
+        replacement?.focus({ preventScroll: true });
+      };
+      card.append(label);
+    }
+
+    function bulkProgress(read, write, keys, watched, render) {
+      const id = activeItem.id;
+      const before = read(id);
+      const after = new Set(before);
+      keys.forEach(key => watched ? after.add(key) : after.delete(key));
+      write(id, after);
+      undoProgress = () => {
+        const current = read(id);
+        keys.forEach(key => {
+          if (before.has(key) === after.has(key)) return;
+          if (before.has(key)) current.add(key);
+          else current.delete(key);
+        });
+        write(id, current);
+      };
+      render();
+    }
+
+    function undoProgressButton(container, render) {
+      if (!undoProgress) return;
+      const button = document.createElement("button");
+      button.className = "util-btn";
+      button.textContent = "Undo progress change";
+      button.onclick = () => {
+        undoProgress();
+        undoProgress = null;
+        render();
+      };
+      container.append(button);
+    }
+
     function renderEpisodes() {
       const container = $("ch-episodes");
       if (!container || !activeItem) return;
@@ -2765,6 +2919,7 @@
       container.querySelectorAll(".ep-season-tab").forEach((btn) => {
         btn.addEventListener("click", () => {
           activeSeasonNum = Number(btn.dataset.season);
+          episodeSelection = null;
           renderEpisodes();
           playTone(540, 0.04);
         });
@@ -2780,6 +2935,36 @@
           playTone(next ? 640 : 480, 0.045, "triangle", 0.03);
         });
       }
+
+      const eligible = episodes.flatMap((ep, idx) => {
+        const date = Date.parse(ep.airDate || ep.airdate || "");
+        return date > Date.now() ? [] : [ep.code || `S${pad2(sNum)}E${pad2(ep.episode || ep.number || idx + 1)}`];
+      });
+      const toolbar = container.querySelector(".ep-toolbar");
+      const remaining = eligible.filter(code => !watchedSet.has(code));
+      const update = (keys, watched) => bulkProgress(
+        getWatchedEpisodesSet, saveWatchedEpisodesSet, keys, watched, renderEpisodes
+      );
+      const addAction = (label, action, disabled = false) => {
+        const button = document.createElement("button");
+        button.className = "util-btn";
+        button.textContent = label;
+        button.disabled = disabled;
+        button.onclick = action;
+        toolbar.append(button);
+        return button;
+      };
+      addAction(`Mark remaining ${remaining.length} watched`, () => update(remaining, true), !remaining.length);
+      addAction(episodeSelection ? "Cancel selection" : "Select episodes", () => {
+        episodeSelection = episodeSelection ? null : new Set();
+        renderEpisodes();
+      });
+      if (episodeSelection) {
+        const selected = eligible.filter(code => episodeSelection.has(code));
+        addAction("Mark selected watched", () => update(selected, true), !selected.length);
+        addAction("Mark selected unwatched", () => update(selected, false), !selected.length);
+      }
+      undoProgressButton(toolbar, renderEpisodes);
 
       const listEl = container.querySelector("#ch-ep-list");
       const allEntries = getEntries(activeItem);
@@ -2797,6 +2982,8 @@
         const dossierIds = Array.isArray(ep.dossiers) ? ep.dossiers : [];
 
         const card = document.createElement("article");
+        card.dataset.episodeNumber = String(epNum);
+        card.tabIndex = -1;
         card.className = `ep-card${isWatched ? " is-watched" : ""}${isEpisodeSpoiled ? " is-spoiled" : ""}`;
 
         const chipsHtml = !isEpisodeSpoiled && dossierIds.length
@@ -2820,6 +3007,23 @@
           <p class="ep-card-summary">${isEpisodeSpoiled ? "[REDACTED — SPOILER GUARD]" : esc(summaryText)}</p>
           ${chipsHtml}
         `;
+
+        if (episodeSelection && eligible.includes(code)) {
+          const label = document.createElement("label");
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = episodeSelection.has(code);
+          checkbox.dataset.episodeSelection = code;
+          label.append(checkbox, ` Select ${code}`);
+          checkbox.onchange = () => {
+            if (checkbox.checked) episodeSelection.add(code);
+            else episodeSelection.delete(code);
+            renderEpisodes();
+            [...container.querySelectorAll("[data-episode-selection]")]
+              .find(input => input.dataset.episodeSelection === code)?.focus({ preventScroll: true });
+          };
+          card.querySelector(".ep-card-head").append(label);
+        }
 
         card.querySelector(".ep-watch-btn").addEventListener("click", () => {
           const set = getWatchedEpisodesSet(activeItem.id);
@@ -2853,6 +3057,25 @@
       const s = String(m || "").trim().toLowerCase();
       if (s.includes("series") || s.includes("tv") || s.includes("show")) return "series";
       return "film";
+    }
+
+    function appendWatchBoardShortcut(toolbar, branch = "") {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "util-btn";
+      button.textContent = "Open Watch Order Board";
+      button.onclick = () => {
+        boardWatchMode = true;
+        if (boardWatchBranch !== branch) {
+          boardWatchBranch = branch;
+          boardWatchPan = null;
+        }
+        setViewMode("board");
+        const canvas = $("ch-board-watch-panel").querySelector(".board-watch-canvas");
+        canvas?.focus({ preventScroll: true });
+        canvas?.scrollIntoView({ block: "nearest" });
+      };
+      toolbar.append(button);
     }
 
     function renderWatchOrder() {
@@ -2940,6 +3163,11 @@
       });
 
       const listEl = container.querySelector("#ch-wo-list");
+      const orderToolbar = container.querySelector(".wo-toolbar");
+      appendWatchBoardShortcut(orderToolbar);
+      undoProgressButton(orderToolbar, renderWatchOrder);
+      appendOrderSelection(orderToolbar, renderWatchOrder,
+        filtered.flatMap(({ entry, idx }) => isLocked(entry) ? [] : [getEntryKey(entry, idx)]));
       if (!filtered.length) {
         listEl.innerHTML = `<div class="empty-state"><p>NO WATCH ORDER ENTRIES MATCH CURRENT FILTERS</p><button type="button" class="util-btn" id="ch-wo-reset">RESET FILTERS</button></div>`;
         const resetBtn = listEl.querySelector("#ch-wo-reset");
@@ -3023,6 +3251,18 @@
           ${chipsHtml}
         `;
 
+        if (!isLocked(entry)) {
+          appendOrderCheckbox(card, key, renderWatchOrder);
+          const through = document.createElement("button");
+          through.type = "button";
+          through.className = "util-btn";
+          through.textContent = "Mark through here";
+          through.onclick = () => {
+            const keys = orderList.slice(0, idx + 1).flatMap((item, i) => isLocked(item) ? [] : [getEntryKey(item, i)]);
+            bulkProgress(getWatchedOrderSet, saveWatchedOrderSet, keys, true, renderWatchOrder);
+          };
+          card.querySelector(".ep-card-head").append(through);
+        }
         const watchBtn = card.querySelector(".wo-watch-btn");
         if (watchBtn) {
           watchBtn.addEventListener("click", () => {
@@ -3084,7 +3324,7 @@
         container.innerHTML = `<p class="mono-label picker-empty">NO FILM TIMELINE GUIDE AVAILABLE</p>`;
         return;
       }
-      const getBranchId = (b, i) => String(b.branchId || b.branch || b.id || b.label || b.title || i);
+      const getBranchId = installmentBranchId;
       if (activeInstallmentBranch === null || !branches.some((b, i) => getBranchId(b, i) === activeInstallmentBranch)) {
         activeInstallmentBranch = getBranchId(branches[0], 0);
       }
@@ -3133,6 +3373,14 @@
       const listEl = container.querySelector("#ch-inst-list");
       const allEntries = getEntries(activeItem);
       const showsMap = getAllShowsMap();
+      const keyForFilm = film => installmentProgressKey(activeInstallmentBranch, film);
+      const readProgress = () => getInstallmentProgress(activeItem);
+      const watched = readProgress();
+      const installmentToolbar = container.querySelector(".inst-toolbar");
+      appendWatchBoardShortcut(installmentToolbar, activeInstallmentBranch);
+      undoProgressButton(installmentToolbar, renderInstallments);
+      appendOrderSelection(installmentToolbar, renderInstallments,
+        films.filter(film => !isLocked(film)).map(keyForFilm), readProgress);
 
       films.forEach((film, i) => {
         const position = film.position ?? film.number;
@@ -3162,6 +3410,7 @@
         card.innerHTML = `
           ${coverSrc ? `<div class="inst-film-cover-wrap"><img class="inst-film-cover" src="${esc(coverSrc)}" alt="${esc(film.title || "Film poster")}" loading="lazy" /></div>` : ""}
           <div class="inst-film-body">
+            ${!isLocked(film) ? '<div class="watch-progress-actions"></div>' : ""}
             <div class="ep-card-head">
               <div class="ep-card-meta">
                 <span class="card-type-pill">${esc(numLabel)}</span>
@@ -3179,7 +3428,7 @@
         `;
 
         card.addEventListener("click", (e) => {
-          if (e.target.closest(".ep-dossier-chip") || e.target.closest(".inst-open-archive-btn")) return;
+          if (e.target.closest("button")) return;
           openFilmModal(films, i, currentBranch.label || currentBranch.title || "FILM TIMELINE");
         });
 
@@ -3193,6 +3442,12 @@
           });
         });
 
+        if (!isLocked(film)) {
+          const key = keyForFilm(film);
+          appendOrderCheckbox(card, key, renderInstallments);
+          appendWatchProgressActions(card.querySelector(".watch-progress-actions"), film.title, key,
+            films.slice(0, i + 1).filter(entry => !isLocked(entry)).map(keyForFilm), watched, readProgress, renderInstallments);
+        }
         const openArchiveBtn = card.querySelector(".inst-open-archive-btn");
         if (openArchiveBtn && linkedShow) {
           openArchiveBtn.addEventListener("click", (e) => {
@@ -3252,7 +3507,7 @@
         return;
       }
       if (epEl) epEl.classList.add("hidden");
-      const empty = filteredEntries.length === 0 && !(viewMode === "board" && boardFullscreen);
+      const empty = filteredEntries.length === 0 && !(viewMode === "board" && (boardFullscreen || boardWatchMode || activeItem?.installments?.length || activeItem?.watchOrder?.length));
       $("ch-empty").classList.toggle("hidden", !empty);
       if (empty) { $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.add("hidden"); $("ch-board").classList.add("hidden"); $("ch-counter").textContent = "00 / 00"; return; }
       if (viewMode === "carousel") {
@@ -3362,6 +3617,7 @@
 
     function setBoardFullscreen(on) {
       const next = Boolean(on) && viewMode === "board" && window.innerWidth >= 900;
+      if (boardFullscreen !== next && boardWatchMode) boardWatchPan = null;
       boardFullscreen = next;
       const boardEl = $("ch-board");
       const btn = $("ch-board-fs");
@@ -3393,6 +3649,10 @@
       const surfaceEl = $("ch-board-surface");
       const pctEl = $("ch-board-zoom-pct");
       if (!canvasEl || !surfaceEl) return;
+      applyBoardCamera(canvasEl, surfaceEl, pctEl, boardPanX, boardPanY, boardScale, animate, durationMs);
+    }
+
+    function applyBoardCamera(canvasEl, surfaceEl, pctEl, panX, panY, scale, animate, durationMs = 220) {
       if (animate && !reducedMotion) {
         const ease = `${durationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
         surfaceEl.style.transition = `transform ${ease}`;
@@ -3401,11 +3661,11 @@
         surfaceEl.style.transition = "none";
         canvasEl.style.transition = "none";
       }
-      surfaceEl.style.transform = `translate(${boardPanX}px, ${boardPanY}px) scale(${boardScale})`;
-      const gridStep = Math.max(8, 22 * boardScale);
+      surfaceEl.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+      const gridStep = Math.max(8, 22 * scale);
       canvasEl.style.backgroundSize = `${gridStep}px ${gridStep}px, 100% 100%`;
-      canvasEl.style.backgroundPosition = `${boardPanX}px ${boardPanY}px, 0 0`;
-      if (pctEl) pctEl.textContent = `${Math.round(boardScale * 100)}%`;
+      canvasEl.style.backgroundPosition = `${panX}px ${panY}px, 0 0`;
+      if (pctEl) pctEl.textContent = `${Math.round(scale * 100)}%`;
     }
 
     function zoomBoardAt(factor, clientX, clientY, animate = false) {
@@ -3488,7 +3748,434 @@
       }
     }
 
+    const installmentKey = film => String(film.id || film.linkedItemId || film.title + ":" + (film.year || film.releaseDate || ""));
+    const installmentProgressKey = (branchId, film) => JSON.stringify([branchId, installmentKey(film)]);
+    function getInstallmentProgress(item) {
+      const progress = getWatchedOrderSet(item.id);
+      const legacy = new Set(progress);
+      (item.installments || []).forEach((branch, index) => {
+        const id = installmentBranchId(branch, index);
+        (branch.films || []).forEach(film => {
+          const key = installmentKey(film);
+          if (legacy.has(key)) {
+            progress.delete(key);
+            progress.add(installmentProgressKey(id, film));
+          }
+        });
+      });
+      return progress;
+    }
+    const installmentBranchId = (branch, index) => String(branch.branchId || branch.branch || branch.id || branch.label || branch.title || index);
+
+    function appendWatchProgressActions(container, title, key, throughKeys, progress, read, render) {
+      const addToggle = (keys, on, action, svg) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "util-btn board-watch-through";
+        button.setAttribute("aria-label", `${action} · ${title || "Title"}`);
+        button.setAttribute("aria-pressed", String(on));
+        button.title = action;
+        button.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${svg}</svg>`;
+        button.onclick = () => bulkProgress(read, saveWatchedOrderSet, keys, !on, render);
+        container.append(button);
+      };
+      const watched = progress.has(key);
+      const through = throughKeys.every(id => progress.has(id));
+      addToggle([key], watched, watched ? "Unmark this title" : "Mark this title watched",
+        watched ? '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>' : '<rect x="4" y="4" width="16" height="16" rx="3"/>');
+      addToggle(throughKeys, through, through ? "Unmark through this title" : "Mark watched through this title",
+        '<path d="m3 12 4 4 8-9m-3 8 2 2 7-9"/><path d="M4 21h16"/>');
+    }
+
+    function renderBoardWatch() {
+      const panel = $("ch-board-watch-panel");
+      const branches = activeItem.installments || [];
+      const order = activeItem.watchOrder || [];
+      const item = activeItem;
+      const readProgress = branches.length ? () => getInstallmentProgress(item) : getWatchedOrderSet;
+      const watched = readProgress(item.id);
+      const nativeKey = (entry, index) => String(entry.id || entry.order || index + 1);
+      const lanes = branches.length
+        ? branches.map((branch, index) => ({ id: installmentBranchId(branch, index), label: branch.label || branch.title, films: branch.films || [] }))
+        : [{ id: "order", label: activeItem.watchOrderLabel || "Watch Order", films: order }];
+      const visible = boardWatchBranch ? lanes.filter(lane => lane.id === boardWatchBranch) : lanes;
+      panel.innerHTML = `<div class="board-watch-controls"><label>Continuity <select class="hud-select" aria-label="Continuity">
+        <option value="">All continuities</option>${lanes.map(lane => `<option value="${esc(lane.id)}">${esc(lane.label)}</option>`).join("")}
+        </select></label></div><div class="board-canvas board-watch-canvas" tabindex="0" aria-label="Watch order canvas"><div class="board-watch-lanes"></div></div>`;
+      const select = panel.querySelector("select");
+      select.value = boardWatchBranch;
+      select.onchange = () => {
+        boardWatchBranch = select.value;
+        boardWatchPan = null;
+        if (branches.length && boardWatchBranch) activeInstallmentBranch = boardWatchBranch;
+        renderBoardWatch();
+        panel.querySelector("select").focus({ preventScroll: true });
+      };
+      const toolbar = panel.querySelector(".board-watch-controls");
+      undoProgressButton(toolbar, renderBoardWatch);
+      appendOrderSelection(toolbar, renderBoardWatch, visible.flatMap(lane => lane.films
+        .flatMap((entry, index) => isLocked(entry) ? [] : [branches.length ? installmentProgressKey(lane.id, entry) : nativeKey(entry, index)])), readProgress);
+      const output = panel.querySelector(".board-watch-lanes");
+      const canvas = panel.querySelector(".board-watch-canvas");
+      const addViewAction = (label, action) => {
+        const button = document.createElement("button");
+        button.className = "util-btn";
+        button.type = "button";
+        button.textContent = label;
+        button.onclick = action;
+        toolbar.append(button);
+        return button;
+      };
+      const zoomStatus = document.createElement("output");
+      const applyCamera = (animate = false) => applyBoardCamera(
+        canvas, output, zoomStatus, boardWatchPan.x, boardWatchPan.y, boardWatchZoom, animate
+      );
+      const zoomAt = (factor, clientX, clientY, animate = false) => {
+        boardWatchFocused = false;
+        const rect = canvas.getBoundingClientRect();
+        const x = clientX == null ? rect.width / 2 : clientX - rect.left;
+        const y = clientY == null ? rect.height / 2 : clientY - rect.top;
+        const next = Math.max(BOARD_MIN_SCALE, Math.min(BOARD_MAX_SCALE, boardWatchZoom * factor));
+        const ratio = next / boardWatchZoom;
+        boardWatchPan = { x: x - (x - boardWatchPan.x) * ratio, y: y - (y - boardWatchPan.y) * ratio };
+        boardWatchZoom = next;
+        applyCamera(animate);
+      };
+      const centerAt = (x, y, scale) => {
+        boardWatchZoom = scale;
+        boardWatchPan = { x: canvas.clientWidth / 2 - x * scale, y: canvas.clientHeight / 2 - y * scale };
+        applyCamera(true);
+      };
+      const boardBounds = () => {
+        const origin = output.getBoundingClientRect();
+        const scale = origin.width / (output.offsetWidth || 1) || 1;
+        const rects = [...output.querySelectorAll(".board-watch-card, section > h3")].map(node => node.getBoundingClientRect());
+        return rects.length ? {
+          left: Math.min(...rects.map(rect => (rect.left - origin.left) / scale)),
+          right: Math.max(...rects.map(rect => (rect.right - origin.left) / scale)),
+          top: Math.min(...rects.map(rect => (rect.top - origin.top) / scale)),
+          bottom: Math.max(...rects.map(rect => (rect.bottom - origin.top) / scale))
+        } : { left: 0, right: 1, top: 0, bottom: 1 };
+      };
+      const centerBoard = (fit = false) => {
+        boardWatchFocused = false;
+        const { left, right, top, bottom } = boardBounds();
+        const scale = fit ? Math.max(BOARD_MIN_SCALE, Math.min(1,
+          (canvas.clientWidth - 48) / Math.max(1, right - left),
+          (canvas.clientHeight - 48) / Math.max(1, bottom - top)
+        )) : boardWatchZoom;
+        centerAt((left + right) / 2, (top + bottom) / 2, scale);
+      };
+      const zoomIn = () => zoomAt(1.2, null, null, true);
+      const zoomOut = () => zoomAt(1 / 1.2, null, null, true);
+      addViewAction("Zoom out", zoomOut);
+      toolbar.append(zoomStatus);
+      addViewAction("Zoom in", zoomIn);
+      addViewAction("Reset zoom", () => zoomAt(1 / boardWatchZoom, null, null, true));
+      addViewAction("Center board", () => centerBoard());
+      addViewAction("Fit all", () => centerBoard(true));
+      canvas.addEventListener("wheel", event => {
+        event.preventDefault();
+        zoomAt(Math.exp(Math.max(-.25, Math.min(.25, -event.deltaY * .0018))), event.clientX, event.clientY);
+      }, { passive: false });
+      canvas.onpointerdown = event => {
+        if (event.button !== 0 || event.target.closest(".board-watch-card")) return;
+        event.preventDefault();
+        boardWatchFocused = false;
+        const start = { ...boardWatchPan };
+        const { clientX, clientY } = event;
+        canvas.setPointerCapture(event.pointerId);
+        canvas.classList.add("is-panning");
+        canvas.onpointermove = next => {
+          boardWatchPan = { x: start.x + next.clientX - clientX, y: start.y + next.clientY - clientY };
+          applyCamera();
+        };
+        canvas.onlostpointercapture = () => {
+          canvas.onpointermove = null;
+          canvas.classList.remove("is-panning");
+        };
+      };
+      let lastActiveCard;
+      const focusCard = () => {
+        if (boardWatchFocused) {
+          centerBoard(true);
+          return;
+        }
+        const target = output.querySelector(".board-watch-card:hover:not([data-locked])") || lastActiveCard || selectedCard ||
+          output.querySelector(".board-watch-card:not([data-locked])");
+        if (!target) return;
+        boardWatchFocused = true;
+        const rect = target.getBoundingClientRect();
+        const origin = output.getBoundingClientRect();
+        const scale = origin.width / (output.offsetWidth || 1) || 1;
+        centerAt((rect.left + rect.width / 2 - origin.left) / scale,
+          (rect.top + rect.height / 2 - origin.top) / scale, Math.min(BOARD_MAX_SCALE, 1.8));
+        target.querySelector(".board-watch-open").focus({ preventScroll: true });
+        highlight(target);
+      };
+      addViewAction("Focus / unfocus card", focusCard);
+      panel.onkeydown = event => {
+        if (event.target.matches("input, select, textarea") || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+          const cards = [...output.querySelectorAll(".board-watch-open:not(:disabled)")];
+          if (!cards.length) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const current = cards.indexOf(event.target.closest(".board-watch-card")?.querySelector(".board-watch-open") ||
+            (lastActiveCard || selectedCard)?.querySelector(".board-watch-open"));
+          const delta = event.key === "ArrowLeft" ? -1 : 1;
+          const index = event.key === "Home" ? 0 : event.key === "End" || (current < 0 && delta < 0)
+            ? cards.length - 1 : (current + delta + cards.length) % cards.length;
+          const target = cards[index];
+          target.focus({ preventScroll: true });
+          const rect = target.closest(".board-watch-card").getBoundingClientRect();
+          const frame = canvas.getBoundingClientRect();
+          if (rect.left < frame.left || rect.right > frame.right || rect.top < frame.top || rect.bottom > frame.bottom) {
+            const origin = output.getBoundingClientRect();
+            const scale = origin.width / (output.offsetWidth || 1) || boardWatchZoom;
+            centerAt((rect.left + rect.width / 2 - origin.left) / scale,
+              (rect.top + rect.height / 2 - origin.top) / scale, boardWatchZoom);
+          }
+          return;
+        }
+        const action = { "+": zoomIn, "=": zoomIn, "-": zoomOut, "0": () => centerBoard(true), "f": focusCard }[event.key.toLowerCase()];
+        if (!action) return;
+        event.preventDefault();
+        event.stopPropagation();
+        action();
+      };
+      const palette = ["#f06167", "#54c9d4", "#ffbe58", "#ba9bfa", "#66d29b", "#f198cf"];
+      const laneColor = lane => palette[lanes.indexOf(lane) % palette.length];
+      const legend = document.createElement("div");
+      legend.className = "watch-string-legend";
+      legend.setAttribute("aria-label", "Viewing paths");
+      toolbar.after(legend);
+      const positions = loadBoardCustomPositions(activeItem.id, "watch-order");
+      const edges = [];
+      const strings = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      strings.classList.add("watch-strings");
+      strings.setAttribute("aria-hidden", "true");
+      output.append(strings);
+      const redraw = () => {
+        const origin = output.getBoundingClientRect();
+        const scale = origin.width / (output.offsetWidth || 1) || 1;
+        edges.forEach(({ a, b, line }) => {
+          const from = a.getBoundingClientRect();
+          const to = b.getBoundingClientRect();
+          const x1 = (from.right - origin.left) / scale;
+          const y1 = (from.top + from.height / 2 - origin.top) / scale;
+          const x2 = (to.left - origin.left) / scale;
+          const y2 = (to.top + to.height / 2 - origin.top) / scale;
+          const bend = Math.max(24, Math.abs(x2 - x1) / 2);
+          line.setAttribute("d", `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`);
+        });
+      };
+      let selectedCard;
+      const cardsByLane = new Map();
+      function highlight(card = selectedCard, lane) {
+        const paths = lane ? [lane] : card ? visible.filter(path => cardsByLane.get(path)?.has(card)) : [];
+        const matching = edges.filter(edge => paths.includes(edge.lane));
+        const connected = new Set(paths.flatMap(path => [...cardsByLane.get(path)]).filter(node => !node.dataset.locked));
+        if (card) connected.add(card);
+        output.querySelectorAll(".board-watch-card").forEach(node => {
+          node.classList.toggle("is-connected", connected.has(node));
+          node.classList.toggle("is-muted", connected.size > 0 && !connected.has(node));
+        });
+        const active = Boolean(card || lane);
+        edges.forEach(edge => {
+          edge.line.classList.toggle("is-muted", active && !matching.includes(edge));
+          edge.line.classList.toggle("is-connected", matching.includes(edge));
+        });
+      }
+      function connect(a, b, lane) {
+        if (!a || !b || a.dataset.locked || b.dataset.locked) return;
+        const line = document.createElementNS(strings.namespaceURI, "path");
+        line.style.stroke = laneColor(lane);
+        strings.append(line);
+        edges.push({ a, b, line, lane });
+      }
+      visible.forEach(lane => {
+        const item = document.createElement("button");
+        item.className = "util-btn watch-legend-key";
+        item.textContent = lane.label;
+        item.style.setProperty("--path-color", laneColor(lane));
+        item.onmouseenter = item.onfocus = () => highlight(null, lane);
+        item.onmouseleave = item.onblur = () => highlight();
+        legend.append(item);
+      });
+      const reset = document.createElement("button");
+      reset.type = "button";
+      reset.className = "util-btn board-reset-pos-btn";
+      reset.textContent = "RESET LAYOUT";
+      reset.title = "Reset custom dragged card positions";
+      const syncReset = () => reset.classList.toggle("hidden", !Object.values(positions).some(({ x, y }) => Math.abs(x) >= 1 || Math.abs(y) >= 1));
+      syncReset();
+      reset.onclick = () => {
+        saveBoardCustomPositions(activeItem.id, "watch-order", {});
+        renderBoardWatch();
+      };
+      legend.append(reset);
+
+      const startingKeys = new Map();
+      visible.forEach(lane => {
+        const film = lane.films[0];
+        if (!film || !branches.length) return;
+        const key = installmentKey(film);
+        startingKeys.set(key, (startingKeys.get(key) || 0) + 1);
+      });
+      const shared = visible.find(lane => lane.films.length && (startingKeys.get(installmentKey(lane.films[0])) || 0) > 1);
+      if (shared) output.classList.add("has-shared-start");
+      const makeCard = (lane, index, sharedStart = false) => {
+        const item = lane.films[index];
+        const keyFor = branches.length ? film => installmentProgressKey(lane.id, film) : nativeKey;
+        const key = keyFor(item, index);
+        const cardKey = sharedStart ? installmentKey(item) : key;
+        const locked = isLocked(item);
+        const card = document.createElement("article");
+        let dragged = false;
+        card.className = "board-watch-card";
+        if (locked) card.dataset.locked = "true";
+        else {
+          const positionKey = `${lane.id}:${branches.length ? installmentKey(item) : key}`;
+          const saved = positions[positionKey] || { x: 0, y: 0 };
+          const move = (x, y) => {
+            positions[positionKey] = { x, y };
+            card.style.translate = `${x}px ${y}px`;
+            redraw();
+          };
+          card.style.translate = `${saved.x}px ${saved.y}px`;
+          card.onmouseenter = card.onfocusin = () => {
+            lastActiveCard = card;
+            highlight(card);
+          };
+          card.onmouseleave = () => { if (!card.contains(document.activeElement)) highlight(); };
+          card.onfocusout = event => { if (!card.contains(event.relatedTarget)) highlight(); };
+          card.onpointerdown = event => {
+            if (event.button !== 0 || event.target.closest("input, label, a, button:not(.board-watch-open)")) return;
+            dragged = false;
+            const start = positions[positionKey] || saved;
+            const { clientX, clientY, pointerId } = event;
+            const drag = next => {
+              if (next.pointerId !== pointerId) return;
+              const dx = next.clientX - clientX;
+              const dy = next.clientY - clientY;
+              if (!dragged && Math.hypot(dx, dy) < 5) return;
+              if (!dragged) {
+                dragged = true;
+                card.setPointerCapture(pointerId);
+                card.classList.add("is-dragging");
+              }
+              next.preventDefault();
+              move(start.x + dx / boardWatchZoom, start.y + dy / boardWatchZoom);
+            };
+            const end = next => {
+              if (next.pointerId !== pointerId) return;
+              window.removeEventListener("pointermove", drag);
+              window.removeEventListener("pointerup", end);
+              window.removeEventListener("pointercancel", end);
+              card.classList.remove("is-dragging");
+              if (dragged) {
+                saveBoardCustomPositions(activeItem.id, "watch-order", positions);
+                syncReset();
+              }
+            };
+            window.addEventListener("pointermove", drag, { passive: false });
+            window.addEventListener("pointerup", end);
+            window.addEventListener("pointercancel", end);
+          };
+        }
+        const label = locked ? "Spoiler Guard locked" : item.title || "Untitled";
+        const cover = locked ? "" : item.image || item.coverImage;
+        const watchedLabel = !sharedStart && watched.has(key) ? " · Watched" : "";
+        card.innerHTML = `${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : ""}
+          <button class="util-btn board-watch-open" ${locked ? "disabled" : ""} aria-pressed="${boardWatchSelection === cardKey}">
+            ${pad2(index + 1)} · ${esc(label)}${watchedLabel}</button>
+          ${locked ? "" : sharedStart ? '<small class="watch-shared-progress">Choose a continuity to log progress</small>' : '<div class="watch-progress-actions"></div>'}`;
+        const open = card.querySelector(".board-watch-open");
+        if (!locked) card.onclick = event => {
+          if (!event.target.closest("button, input, label, a")) activateCard(event);
+        };
+        open.onclick = activateCard;
+        function activateCard(event) {
+          if (dragged && event.detail > 0) return;
+          boardWatchSelection = cardKey;
+          selectedCard = card;
+          highlight(card);
+          card.querySelector(".board-watch-open").setAttribute("aria-pressed", "true");
+          panel.querySelectorAll(".board-watch-open").forEach(button => {
+            if (button !== card.querySelector(".board-watch-open")) button.setAttribute("aria-pressed", "false");
+          });
+          const drawerOpen = $("ch-modal").matches(".is-side-drawer:not(.hidden):not(.is-closing)");
+          if (event.detail === 1 && !drawerOpen) return;
+          const safe = lane.films.filter(film => !isLocked(film));
+          openFilmModal(safe, safe.indexOf(item), lane.label);
+        }
+        if (!locked && boardWatchSelection === cardKey && !selectedCard) selectedCard = card;
+        if (!locked && !sharedStart) appendOrderCheckbox(card, key, renderBoardWatch);
+        const keys = lane.films.slice(0, index + 1).flatMap((entry, i) => isLocked(entry) ? [] : [keyFor(entry, i)]);
+        const actions = card.querySelector(".watch-progress-actions");
+        if (actions) appendWatchProgressActions(actions, item.title, key, keys, watched, readProgress, renderBoardWatch);
+        return card;
+      };
+      let sharedCard;
+      if (shared) {
+        const start = sharedCard = makeCard(shared, 0, true);
+        start.classList.add("board-watch-shared");
+        output.append(start);
+      }
+      visible.forEach(lane => {
+        const section = document.createElement("section");
+        const heading = document.createElement("h3");
+        heading.textContent = lane.label;
+        const flow = document.createElement("div");
+        flow.className = "board-watch-flow";
+        const start = lane.films[0];
+        const fromShared = shared && start && installmentKey(start) === installmentKey(shared.films[0]);
+        if (fromShared) flow.classList.add("from-shared");
+        const pathCards = new Set(fromShared ? [sharedCard] : []);
+        cardsByLane.set(lane, pathCards);
+        let previous = fromShared ? sharedCard : null;
+        lane.films.forEach((film, index) => {
+          if (fromShared && index === 0) return;
+          const card = makeCard(lane, index);
+          flow.append(card);
+          pathCards.add(card);
+          connect(previous, card, lane);
+          previous = card;
+        });
+        section.append(heading, flow);
+        output.append(section);
+      });
+      highlight();
+      if (!boardWatchPan) centerBoard(true);
+      else applyCamera();
+      requestAnimationFrame(redraw);
+      const observer = new ResizeObserver(() => {
+        if (!output.isConnected) { observer.disconnect(); return; }
+        redraw();
+      });
+      observer.observe(output);
+      output.querySelectorAll(".board-watch-card").forEach(card => observer.observe(card));
+    }
+
     function renderBoard() {
+      const supportsWatch = Boolean(activeItem?.installments?.length || activeItem?.watchOrder?.length);
+      boardWatchMode = boardWatchMode && supportsWatch;
+      const mode = $("ch-board-watch-mode");
+      mode.classList.toggle("hidden", !supportsWatch);
+      mode.textContent = boardWatchMode ? "Dossiers" : "Watch Order";
+      mode.setAttribute("aria-pressed", String(boardWatchMode));
+      $("ch-board").setAttribute("aria-label", boardWatchMode ? "Watch Order Board" : "Conspiracy Board");
+      $("ch-board").querySelector(".board-toolbar-hint").textContent = boardWatchMode
+        ? "WATCH ORDER // DRAG TO PAN · WHEEL TO ZOOM · ←/→ NAVIGATE · DOUBLE-CLICK OR ENTER TO OPEN · F FOCUS · M FULL SCREEN"
+        : "CONSPIRACY BOARD // PAN & ZOOM · F FOCUS CARD · DBL-CLICK OR V / O TO OPEN · M FULL SCREEN";
+      $("ch-board-watch-panel").classList.toggle("hidden", !boardWatchMode);
+      $("ch-board").classList.toggle("is-watch-mode", boardWatchMode);
+      if (boardWatchMode) {
+        $("ch-board-branch-bar").classList.add("hidden");
+        renderBoardWatch();
+        return;
+      }
       const canvasEl = $("ch-board-canvas");
       const surfaceEl = $("ch-board-surface");
       const svgEl = $("ch-board-strings");
@@ -3500,7 +4187,20 @@
       hoveredBoardIdx = null;
 
       const entries = filteredEntries.map(resolveEntry);
-      const nodeCount = `${pad2(entries.length)} NODES`;
+      const neighbors = new Set(boardNeighbors || []);
+      if (boardNeighbors) entries.filter(entry => !isLocked(entry)).forEach(entry => {
+        if (boardNeighbors.has(entry.id)) {
+          (entry.connections || []).forEach(id => neighbors.add(id));
+        } else if ((entry.connections || []).some(id => boardNeighbors.has(id))) {
+          neighbors.add(entry.id);
+        }
+      });
+      const visibleNode = entry => !boardNeighbors || (!isLocked(entry) && neighbors.has(entry.id));
+      const neighborsButton = $("ch-board-neighbors");
+      neighborsButton.disabled = !boardNeighbors && !entries.some(entry => !isLocked(entry));
+      neighborsButton.textContent = boardNeighbors ? "Show full board" : "Connections only";
+      neighborsButton.setAttribute("aria-pressed", String(Boolean(boardNeighbors)));
+      const nodeCount = `${pad2(entries.filter(visibleNode).length)} NODES`;
       $("ch-counter").textContent = nodeCount;
       const boardCount = $("ch-board-filter-count");
       if (boardCount.textContent !== nodeCount) boardCount.textContent = nodeCount;
@@ -3789,6 +4489,19 @@
         node.addEventListener("mouseenter", () => { hoveredBoardIdx = idx; highlightNode(d.id, true); });
         node.addEventListener("mouseleave", () => { if (hoveredBoardIdx === idx) hoveredBoardIdx = null; highlightNode(d.id, false); });
 
+        node.hidden = !visibleNode(d);
+        if (boardNeighbors && visibleNode(d) && !boardNeighbors.has(d.id)) {
+          const expand = document.createElement("button");
+          expand.className = "util-btn board-expand-connections";
+          expand.textContent = "Expand connections";
+          expand.onclick = (event) => {
+            event.stopPropagation();
+            boardNeighbors.add(d.id);
+            renderBoard();
+            focusBoardNodeDom(d.id);
+          };
+          node.append(expand);
+        }
         nodeEls[d.id] = node;
         nodesEl.appendChild(node);
       });
@@ -3798,7 +4511,7 @@
       const seenPairs = new Set();
       entries.forEach((d) => {
         (d.connections || []).forEach((cid) => {
-          if (!posMap[cid]) return;
+          if (!posMap[cid] || isLocked(d) || nodeEls[d.id]?.hidden || nodeEls[cid]?.hidden || isLocked(entries.find(entry => entry.id === cid))) return;
           const pairKey = [d.id, cid].sort().join("::");
           if (seenPairs.has(pairKey)) return;
           seenPairs.add(pairKey);
@@ -3883,7 +4596,8 @@
 
       drawStrings();
       applyBranchHighlight();
-      resetBoardView(false);
+      if (boardNeighbors) applyBoardTransform(false);
+      else resetBoardView(false);
     }
 
     function centerActive(animate = true) {
@@ -4006,7 +4720,7 @@
         tabsEl.appendChild(button);
       });
 
-      const match = matches[activeFlipCastIdx];
+      const match = matches[activeFlipCastIdx] || matches[0];
       if (!match) {
         portraitEl.replaceChildren();
         bodyEl.innerHTML = `<h2 class="modal-title">Cast unavailable</h2><p class="modal-briefing">${locked
@@ -4028,11 +4742,12 @@
         <div class="modal-title-row">
           <div><h2 class="modal-title modal-back-name">${esc(person.name)}</h2><p class="modal-subtitle">${esc(subtitle)}</p></div>
         </div>
-        ${person.bio ? `<p class="modal-briefing">${esc(person.bio)}</p>` : ""}
+        ${person.bio ? `<p class="modal-briefing">${esc(person.bio)}</p>${sourceLink(person.bioSource, "Bio source")}` : ""}
         ${otherCredits.length ? `<div class="modal-panel">
           <span class="intel-label">ALSO CREDITED IN</span>
           <div class="chip-row">${otherCredits.map((title) => `<span class="chapter-chip">${esc(title)}</span>`).join("")}</div>
         </div>` : ""}
+        ${renderCreditsLens(person)}
         <div class="modal-actions-bar">
           <div class="modal-nav-group">
             <button type="button" class="util-btn person-follow-btn${isFollowing ? " is-following" : ""}" id="ch-m-flip-follow" data-person-id="${esc(person.id)}" aria-pressed="${isFollowing}">${isFollowing ? "&#9733; FOLLOWING" : "&#9734; FOLLOW"}</button>
@@ -4040,6 +4755,8 @@
           </div>
         </div>
       `;
+
+      bindCreditsLens(bodyEl);
 
       $("ch-m-flip-follow").addEventListener("click", () => toggleFollowPerson(person.id));
       $("ch-m-flip-profile").addEventListener("click", () => openPersonModal(person.id));
@@ -4356,10 +5073,12 @@
         clearTimeout(drawerCloseTimer);
         drawerCloseTimer = null;
       }
-      modalEl.classList.remove("is-closing", "is-side-drawer");
+      modalEl.classList.remove("is-closing");
+      const useSideDrawer = viewMode === "board" && window.innerWidth >= 900;
+      modalEl.classList.toggle("is-side-drawer", useSideDrawer);
       modalEl.classList.remove("hidden");
       const boardEl = $("ch-board");
-      if (boardEl) boardEl.classList.remove("has-drawer");
+      if (boardEl) boardEl.classList.toggle("has-drawer", useSideDrawer);
       playTone(720, 0.06, "triangle", 0.04);
     }
 
@@ -4416,7 +5135,8 @@
       let next = activeIndex + delta;
       for (let i = 0; i < filteredEntries.length; i++) {
         const candIdx = ((next % filteredEntries.length) + filteredEntries.length) % filteredEntries.length;
-        if (!isLocked(resolveEntry(filteredEntries[candIdx]))) {
+        if (!isLocked(resolveEntry(filteredEntries[candIdx])) &&
+            !$("ch-board-nodes").querySelector(`[data-id="${CSS.escape(filteredEntries[candIdx].id)}"][hidden]`)) {
           if (viewMode === "board") activeIndex = candIdx;
           else setActiveIndex(candIdx);
           openModal(filteredEntries[candIdx], true);
@@ -4874,6 +5594,32 @@
         playTone(520, 0.045, "triangle", 0.03);
       });
     }
+    $("ch-board-watch-mode").onclick = () => {
+      boardWatchMode = !boardWatchMode;
+      if (boardWatchMode && activeInstallmentBranch) boardWatchBranch = activeInstallmentBranch;
+      renderBoard();
+    };
+    $("ch-board-neighbors").onclick = () => {
+      if (boardNeighbors) {
+        boardNeighbors = null;
+        renderBoard();
+        if (boardSavedCamera) {
+          [boardPanX, boardPanY, boardScale, focusedBoardNodeId] = boardSavedCamera;
+          boardSavedCamera = null;
+          applyBoardTransform(false);
+        }
+        return;
+      } else {
+        const selected = filteredEntries[activeIndex];
+        const first = selected && !isLocked(resolveEntry(selected)) ? selected
+          : filteredEntries.find(item => !isLocked(resolveEntry(item)));
+        if (!first) return;
+        boardSavedCamera = [boardPanX, boardPanY, boardScale, focusedBoardNodeId];
+        boardNeighbors = new Set([first.id]);
+      }
+      renderBoard();
+    };
+
     if ($("ch-board-layout-bar")) {
       $("ch-board-layout-bar").querySelectorAll(".board-layout-pill").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -5014,6 +5760,23 @@
       syncViewMode(mode);
       renderCurrentView();
     }
+
+    function selectEpisodeSeason(season) {
+      if (!activeItem?.seasons?.some(entry => (entry.season || entry.number) === season)) return false;
+      activeSeasonNum = season;
+      episodeSelection = null;
+      setViewMode("episodes");
+      return true;
+    }
+
+    document.addEventListener("clockhub:open-season", (event) => {
+      const season = Number(event.detail?.season);
+      if (!selectEpisodeSeason(season)) return;
+      const url = new URL(location.href);
+      url.searchParams.set("season", String(season));
+      history.replaceState(history.state, "", url);
+      $("ch-episodes").querySelector(".ep-season-tab.active")?.focus({ preventScroll: true });
+    });
 
     $("ch-view-carousel").addEventListener("click", () => setViewMode("carousel"));
     $("ch-view-timeline").addEventListener("click", () => setViewMode("timeline"));
@@ -5161,6 +5924,10 @@
         e.preventDefault();
         setBoardFullscreen(!boardFullscreen);
         playTone(boardFullscreen ? 660 : 480, 0.05, "triangle", 0.04);
+        return;
+      }
+      if (viewMode === "board" && boardWatchMode && !modalVisible) {
+        $("ch-board-watch-panel").onkeydown?.(e);
         return;
       }
       if (!filteredEntries.length) return;
@@ -5317,6 +6084,10 @@
       if (cfg.queryParam) {
         try {
           const u = new URL(window.location.href);
+          if (u.searchParams.get(cfg.queryParam) !== item.id) {
+            u.searchParams.delete("view");
+            u.searchParams.delete("season");
+          }
           u.searchParams.set(cfg.queryParam, item.id);
           if (!preserveCardParam) u.searchParams.delete("card");
           if (pushHistory) window.history.pushState({ show: item.id }, "", u.toString());
@@ -5421,7 +6192,17 @@
       const co = document.createElement("option"); co.value = "custom"; co.textContent = item.mode === "archive" ? "CUSTOM REWATCH PARTY" : (cfg.customLabel || "CUSTOM TARGET"); ps.appendChild(co);
       loadTargetTime(); updateCountdown();
 
+      boardWatchMode = false;
+      boardWatchBranch = "";
+      boardWatchSelection = null;
+      boardWatchZoom = 1;
+      boardWatchPan = null;
+      boardNeighbors = null;
+      boardSavedCamera = null;
       activeSeasonNum = null;
+      episodeSelection = null;
+      orderSelection = null;
+      undoProgress = null;
       activeInstallmentBranch = null;
       activeBoardBranch = null;
       woPriorityFilter = "all";
@@ -5466,6 +6247,7 @@
         enterHubHome(false);
       } else if (showParam) {
         loadItem(showParam, Boolean(cardParam), false);
+        if (!cardParam && (p.get('season') || p.get('view') === 'episodes')) openViewingRoute(p);
         openCardFromUrl(cardParam);
       }
     });
@@ -5483,6 +6265,11 @@
       syncBackToTop();
     }
 
+    function openViewingRoute(params) {
+      if (selectEpisodeSeason(Number(params.get("season")))) return;
+      if (params.get("view") === "episodes" && !$("ch-view-episodes").classList.contains("hidden")) setViewMode("episodes");
+    }
+
     const params = new URLSearchParams(window.location.search);
     const paramShow = cfg.queryParam ? params.get(cfg.queryParam) : null;
     const initialCard = params.get("card");
@@ -5491,6 +6278,7 @@
     } else {
       const initial = paramShow || localStorage.getItem(`${prefix}_active`) || cfg.defaultItem;
       loadItem(initial, Boolean(initialCard), false);
+      if (!initialCard) openViewingRoute(params);
       openCardFromUrl(initialCard);
     }
   }

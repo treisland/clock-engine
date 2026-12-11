@@ -14,3 +14,11 @@ Shared UI engine (`engine.css` + `engine.js`) powering `lore-clock`, `avengers-d
 - **Views**: 3D Focus Carousel, Chronological Timeline, Conspiracy Board (`NETWORK`, `TIMELINE`, `COLUMNS`, `RING` layouts, drag persistence, `branches` continuity highlighting), and Episodes / Watch Guide (`seasons` or mixed-media `installments` with `linkedItemId` & `parentSeriesId` two-way linking).
 - **Dossier Modal**: In-Universe `lens` (`COMPACT | LIST | GRID`, `600ms` FLIP card glide + reveal/hide), 600ms 3D Card Flip (`R` reveal hotkey) for linked `credits.cast` entries, field notes, `★ PIN`, and shareable `?show=&card=` links.
 - **People & Media**: `people` registry with `#ch-person-modal` (bio, `★ FOLLOWING` in `localStorage`, cross-show/dossier jumps), `#ch-credits-modal` (`CAST & CREW`), `⌘K` / `Ctrl+K` 2-column Command Palette, and YouTube Trailer Theater.
+
+## Watch Order Board and Credits Lens
+
+The Watch Guide opens the board in the selected continuity. Watch Order uses the dossier board camera, fullscreen controls, and desktop drawer. Drag the canvas to pan, wheel to zoom at the pointer, and drag cards to reposition them. Left/Right and Home/End navigate, **F** toggles focus and fit, and Enter or double-click opens details. Color-coded paths and a legend show continuity. Individual and through-title progress share storage with the guide, scoped by continuity, with Undo for bulk changes.
+
+Dossier boards offer **Connections only** with expandable neighbors. The episode view accepts a `?season=` route and supports whole-season and selected-episode watched actions. Bulk progress updates preserve the current Spoiler Guard setting.
+
+People records may include `bioSource` and a `creditsLens` array. A Lens card can supply `title`, `summary`, `source`, `showId`, and optional `dossierId`, `variantId`, `season`, `episode`, or `minSeason`. Cast flips and profiles render the same sourced content and apply Spoiler Guard before revealing protected credits.
