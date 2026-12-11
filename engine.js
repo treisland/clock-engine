@@ -3539,7 +3539,7 @@
 
         node.innerHTML = `
           <div class="board-pin" aria-hidden="true"></div>
-          ${!locked && pins.has(d.id) ? '<span class="board-node-pinned" role="img" aria-label="Pinned">&#9733;</span>' : ""}
+          ${!locked && pins.has(d.id) ? '<span class="board-node-pinned" role="img" aria-label="Pinned"></span>' : ""}
           <div class="board-node-thumb">${thumbHtml}</div>
           <div class="board-node-meta">
             <span class="board-node-title">${locked ? "[REDACTED]" : d.title}</span>

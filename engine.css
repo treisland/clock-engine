@@ -1046,9 +1046,21 @@ body.is-compact-hud .time-sep {
   border-radius: 50%;
   background: #0a0e18;
   color: var(--accent-gold);
-  font-size: 15px;
-  line-height: 1;
   pointer-events: none;
+}
+
+.board-node-pinned::before {
+  content: "";
+  width: 15px;
+  height: 17px;
+  background: currentColor;
+  clip-path: polygon(
+    16% 4%, 84% 4%, 84% 22%, 69% 22%, 69% 47%,
+    91% 65%, 91% 75%, 56% 75%, 56% 92%, 50% 100%,
+    44% 92%, 44% 75%, 9% 75%, 9% 65%, 31% 47%,
+    31% 22%, 16% 22%
+  );
+  transform: rotate(36deg);
 }
 
 .board-node-thumb {
