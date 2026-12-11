@@ -2092,13 +2092,32 @@
       }
     }
 
+    function focusCatalogPoster(poster) {
+      poster.focus({ preventScroll: true });
+      poster.closest(".show-tile").scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+
     function handleCatalogPosterKeys(event) {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const cover = event.target.closest(".show-tile-cover");
+      if (event.shiftKey) return;
       const direction = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
-      if (!cover || !direction) return;
+      const catalog = $("ch-home-body");
+      if (!direction || !catalog) return;
+
+      const cover = event.target.closest?.(".show-tile-cover");
+      const fromPoster = cover && catalog.contains(cover);
+      const fromLanding = [document.body, document.documentElement, $("ch-hub-home-btn")].includes(event.target);
+      if (!fromPoster && !fromLanding) return;
+
+      const posters = Array.from(catalog.querySelectorAll(".show-tile-cover"))
+        .filter((poster) => !poster.closest("[inert]") && poster.getClientRects().length);
+      if (!posters.length) return;
 
       event.preventDefault();
+      if (!fromPoster) {
+        focusCatalogPoster(posters[0]);
+        return;
+      }
+
       const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
       const current = cover.getBoundingClientRect();
       const rowTolerance = 4; // Hover raises a tile by 2px.
@@ -2106,8 +2125,8 @@
       let nearestRow = Infinity;
       let nearestColumn = Infinity;
 
-      for (const poster of event.currentTarget.querySelectorAll(".show-tile-cover")) {
-        if (poster === cover || poster.closest("[inert]") || !poster.getClientRects().length) continue;
+      for (const poster of posters) {
+        if (poster === cover) continue;
 
         const rect = poster.getBoundingClientRect();
         const rowDelta = rect.top - current.top;
@@ -2127,13 +2146,8 @@
         }
       }
 
-      if (closest) {
-        closest.focus({ preventScroll: true });
-        closest.scrollIntoView({ block: "nearest", inline: "nearest" });
-      }
+      if (closest) focusCatalogPoster(closest);
     }
-
-    $("ch-home-body")?.addEventListener("keydown", handleCatalogPosterKeys);
 
     function renderDirectory() {
       syncDirectoryControls();
@@ -4991,7 +5005,10 @@
       const theaterOpen = $("ch-theater-modal") && !$("ch-theater-modal").classList.contains("hidden");
       if (pickerOpen || shortcutsOpen || cmdOpen || compareOpen || quizOpen || personOpen || creditsOpen || watchlistOpen || aboutOpen || theaterOpen) return;
 
-      if (hubHomeActive) return;
+      if (hubHomeActive) {
+        handleCatalogPosterKeys(e);
+        return;
+      }
 
       const modalEl = $("ch-modal");
       const modalVisible = Boolean(modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing"));
