@@ -42,6 +42,71 @@
   const boardJumpIcon = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m10.5 6.5-5 9m8-9 5 9M7 18h10"/><circle cx="12" cy="4" r="3"/><circle cx="4" cy="18" r="3"/><circle cx="20" cy="18" r="3"/></svg>`;
   const boardJumpTitle = "Show connections (B) · Fullscreen connections (Shift+B or Shift+Click)";
 
+  function buildShortcutMap() {
+    const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+    const groups = [
+      ["Catalog & search", [
+        ["Command palette", mod + "+K"],
+        ["Focus search", "/"],
+        ["Move between posters", "←", "↑", "↓", "→"],
+        ["Keyboard shortcuts", "?"],
+        ["Close a dialog", "Esc"],
+      ]],
+      ["Board navigation", [
+        ["Previous / next visible card", "←", "→"],
+        ["Last visible card", "End"],
+        ["Open dossier", "Enter", "V", "O"],
+        ["Focus or unfocus", "F"],
+        ["Zoom in / out", "+", "−"],
+        ["Fit all cards", "0"],
+        ["Toggle fullscreen", "M"],
+      ]],
+      ["Carousel & dossiers", [
+        ["Previous / next card", "←", "→"],
+        ["First / last in carousel", "Home", "End"],
+        ["Open active card", "Enter", "V", "O"],
+        ["Toggle LENS", "L", "Enter"],
+        ["Flip to cast and back", "R"],
+        ["Pin or unpin dossier", "P"],
+      ]],
+      ["Board selection", [
+        ["Select or deselect a card", "Shift+Click"],
+        ["Select a group", "Shift+Drag"],
+        ["Hide others / restore", "H"],
+        ["Expand connections / restore", "C"],
+        ["Pin or unpin focused card", "P"],
+        ["Toggle pinned filter", "Shift+P"],
+      ]],
+      ["Show on board", [
+        ["Direct connections", "B"],
+        ["Fullscreen connections", "Shift+B"],
+        ["Fullscreen via board icon", "Shift+Click"],
+      ], "From a carousel card, timeline entry or open dossier."],
+      ["Board history", [
+        ["Previous / next view", "↑", "↓"],
+        ["Step back or exit fullscreen", "Esc"],
+        ["Return to full board", "Home"],
+        ["Undo action", mod + "+Z"],
+        ["Redo action", mod + "+Shift+Z", mod + "+Y"],
+      ]],
+    ];
+    if (document.querySelector("#lore-studio-shortcut:not([hidden])")) {
+      groups.push(["Editing", [
+        ["Quick edit", "E"],
+        ["Open full editor", "Shift+E"],
+      ], "From an open dossier or cast profile."]);
+    }
+    return groups.map(([title, rows, note]) => `
+      <section class="shortcut-group">
+        <h3>${title}</h3>
+        ${note ? `<p>${note}</p>` : ""}
+        ${rows.map(([label, ...keys]) => `
+          <div class="shortcut-row"><span>${label}</span>
+            <span class="shortcut-keys">${keys.map(key => `<kbd>${key}</kbd>`).join("")}</span>
+          </div>`).join("")}
+      </section>`).join("");
+  }
+
   function buildShell(root, cfg) {
     const showHubBar = cfg.showHubBar !== false;
     const gateHtml =
@@ -225,7 +290,7 @@
               <span class="hint-chip"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> Navigate</span>
               <span class="hint-chip"><kbd>Enter</kbd> or click active card for details</span>
               <span class="hint-chip"><kbd>/</kbd> Search</span>
-              <button class="util-btn shortcut-btn" id="ch-btn-shortcuts" title="Keyboard shortcuts (?)">? SHORTCUTS</button>
+              <button class="util-btn shortcut-btn" id="ch-btn-shortcuts" aria-haspopup="dialog" aria-keyshortcuts="?" title="Keyboard shortcuts (?)">? SHORTCUTS</button>
               <button class="util-btn shortcut-btn" id="ch-btn-quiz" title="Spoiler-Safe Lore Quiz">QUIZ</button>
             </div>
             <div class="active-counter mono-label" id="ch-counter">01 / 01</div>
@@ -503,39 +568,15 @@
         </div>
       </div>
 
-      <div class="modal-backdrop hidden" id="ch-shortcuts-modal" role="dialog" aria-modal="true">
-        <div class="modal-card shortcuts-modal-card">
-          <button class="modal-close" id="ch-shortcuts-close" aria-label="Close">&times;</button>
-          <div>
-            <span class="card-type-pill">KEYBOARD CONTROLS</span>
-            <h2 class="modal-title">HUD SHORTCUTS</h2>
-          </div>
-          <div class="shortcuts-list">
-            <div class="shortcut-row"><span>Command Palette</span><span><kbd>&#8984;K</kbd> / <kbd>Ctrl+K</kbd></span></div>
-            <div class="shortcut-row"><span>Catalog: Move Between Focused Posters</span><span><kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd></span></div>
-            <div class="shortcut-row"><span>Previous / Next Card</span><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd></span></div>
-            <div class="shortcut-row"><span>First / Last Card</span><span><kbd>Home</kbd> <kbd>End</kbd></span></div>
-            <div class="shortcut-row"><span>Open / View Active Dossier</span><span><kbd>Enter</kbd> <kbd>V</kbd> <kbd>O</kbd></span></div>
-            <div class="shortcut-row"><span>Toggle Lens Intel (Dossier Open)</span><span><kbd>Enter</kbd> <kbd>L</kbd></span></div>
-            <div class="shortcut-row"><span>Reveal Cast / Flip Card (Dossier Open)</span><span><kbd>R</kbd></span></div>
-            <div class="shortcut-row"><span>Board: Focus / Unfocus Card</span><span><kbd>F</kbd></span></div>
-            <div class="shortcut-row"><span>Show connections · normal / fullscreen</span><span><kbd>B</kbd> <kbd>Shift+B</kbd></span></div>
-            <div class="shortcut-row"><span>Board: Zoom In / Out / Fit All</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
-            <div class="shortcut-row"><span>Pin / Unpin Open or Focused Board Dossier</span><span><kbd>P</kbd></span></div>
-            <div class="shortcut-row"><span>Board: Undo / redo</span><span><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Shift+Z</kbd> / <kbd>Ctrl+Y</kbd></span></div>
-            <div class="shortcut-row"><span>Board: Previous / next view</span><span><kbd>↑</kbd> <kbd>↓</kbd></span></div>
-            <div class="shortcut-row"><span>Board: Full board</span><span><kbd>Home</kbd></span></div>
-            <div class="shortcut-row"><span>Board: Expand selected connections / restore</span><span><kbd>C</kbd></span></div>
-            <div class="shortcut-row"><span>Board: Select multiple cards</span><span><kbd>Shift</kbd> + click or drag</span></div>
-            <div class="shortcut-row"><span>Board: Hide others / restore view</span><span><kbd>H</kbd></span></div>
-            <div class="shortcut-row"><span>Board: Toggle Pinned Filter</span><span><kbd>Shift+P</kbd></span></div>
-            <div class="shortcut-row"><span>Board: Toggle Full Screen</span><span><kbd>M</kbd></span></div>
-            <div class="shortcut-row"><span>Focus Search Bar</span><span><kbd>/</kbd></span></div>
-            <div class="shortcut-row"><span>Toggle This Overlay</span><span><kbd>?</kbd></span></div>
-            <div class="shortcut-row"><span>Close Modal / Directory</span><span><kbd>Esc</kbd></span></div>
-          </div>
-        </div>
-      </div>
+      <dialog id="ch-shortcuts-modal" aria-labelledby="ch-shortcuts-title">
+        <header class="shortcut-header">
+          <h2 id="ch-shortcuts-title">Keyboard shortcuts</h2>
+          <input type="search" id="ch-shortcuts-filter" placeholder="Find an action or key" aria-label="Filter keyboard shortcuts" autocomplete="off" />
+          <button type="button" class="modal-close" id="ch-shortcuts-close" aria-label="Close shortcuts" autofocus>&times;</button>
+        </header>
+        <div class="shortcuts-list" id="ch-shortcuts-list" tabindex="0" aria-label="Shortcut groups" role="region"></div>
+        <p class="shortcut-empty" role="status" hidden>No matching shortcuts. Try another key or action.</p>
+      </dialog>
       <div class="hud-toast" id="ch-toast" role="status" aria-live="polite"></div>
       ${typeof cfg.dataSource?.fetchShow === "function" ? `
         <div id="ch-archive-announcement" class="sr-only" role="status"></div>
@@ -6539,9 +6580,62 @@
     $("ch-stage").addEventListener("mouseenter", () => (stageHovered = true));
     $("ch-stage").addEventListener("mouseleave", () => (stageHovered = false));
 
-    $("ch-btn-shortcuts").addEventListener("click", () => $("ch-shortcuts-modal").classList.toggle("hidden"));
-    $("ch-shortcuts-close").addEventListener("click", () => $("ch-shortcuts-modal").classList.add("hidden"));
-    $("ch-shortcuts-modal").addEventListener("click", (e) => { if (e.target === $("ch-shortcuts-modal")) $("ch-shortcuts-modal").classList.add("hidden"); });
+    const shortcuts = $("ch-shortcuts-modal");
+    const shortcutFilter = $("ch-shortcuts-filter");
+    const shortcutList = $("ch-shortcuts-list");
+    function closeShortcuts() {
+      shortcuts.close();
+      // When opened from the page body there may be no focusable trigger to restore.
+      if (shortcuts.contains(document.activeElement)) document.activeElement.blur();
+    }
+    function openShortcuts() {
+      shortcuts.style.height = "";
+      shortcutList.innerHTML = buildShortcutMap();
+      shortcutFilter.value = "";
+      shortcuts.querySelector(".shortcut-empty").hidden = true;
+      shortcuts.showModal();
+      shortcuts.style.height = shortcuts.offsetHeight + "px";
+      shortcutList.scrollTop = 0;
+    }
+    shortcutFilter.oninput = () => {
+      const query = shortcutFilter.value.trim().toLowerCase().replaceAll("-", "−").replace(/\s*\+\s*/g, "+");
+      let found = false;
+      for (const group of shortcutList.children) {
+        const heading = group.querySelector("h3").textContent.toLowerCase();
+        let matches = false;
+        for (const row of group.querySelectorAll(".shortcut-row")) {
+          const keys = [...row.querySelectorAll("kbd")].map(key => key.textContent.toLowerCase());
+          const action = heading + " " + row.firstElementChild.textContent.toLowerCase() + " " +
+            (group.querySelector("p")?.textContent.toLowerCase() || "");
+          const match = keys.includes(query) || (query.length !== 1 &&
+            (action.includes(query) || keys.some(key => key.includes(query))));
+          row.hidden = !match;
+          matches ||= match;
+        }
+        group.hidden = !matches;
+        found ||= matches;
+      }
+      shortcuts.querySelector(".shortcut-empty").hidden = found;
+      shortcutList.scrollTop = 0;
+    };
+    $("ch-btn-shortcuts").onclick = openShortcuts;
+    $("ch-shortcuts-close").onclick = closeShortcuts;
+    shortcuts.onclick = event => {
+      if (event.target !== shortcuts) return;
+      const rect = shortcuts.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) closeShortcuts();
+    };
+    shortcuts.onkeydown = event => {
+      if (event.key === "Escape" || (event.key === "?" && event.target !== shortcutFilter)) {
+        event.preventDefault();
+        closeShortcuts();
+      } else if (event.key === "/" && event.target !== shortcutFilter) {
+        event.preventDefault();
+        shortcutFilter.focus();
+      }
+    };
+
 
     window.addEventListener("keydown", (e) => {
       if (e.defaultPrevented || e.target?.closest?.("dialog[open]")) return;
@@ -6594,11 +6688,10 @@
           modalVisible ||
           ($("ch-picker-modal") && !$("ch-picker-modal").classList.contains("hidden")) ||
           ($("ch-about-modal") && !$("ch-about-modal").classList.contains("hidden")) ||
-          !$("ch-shortcuts-modal").classList.contains("hidden");
+          shortcuts.open;
         if (modalVisible) closeModal(false);
         if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
         if ($("ch-about-modal")) $("ch-about-modal").classList.add("hidden");
-        $("ch-shortcuts-modal").classList.add("hidden");
         if (!hadOverlay && !hubHomeActive && viewMode === "board" && (isolation || boardNeighbors)) {
           if (!e.repeat) visitBoardStep(boardStep - 1);
         } else if (!hadOverlay && markedCards.size) {
@@ -6614,14 +6707,14 @@
       const undoKey = (e.ctrlKey || e.metaKey) && !e.altKey &&
         (e.key.toLowerCase() === "z" || (!e.shiftKey && e.key.toLowerCase() === "y"));
       if ((e.ctrlKey || e.metaKey || e.altKey) && !undoKey) return;
-      if (e.key === "?") { e.preventDefault(); $("ch-shortcuts-modal").classList.toggle("hidden"); return; }
+      if (e.key === "?" && !e.target.isContentEditable) { e.preventDefault(); openShortcuts(); return; }
       if (e.key === "/") {
         e.preventDefault();
         $(hubHomeActive ? "ch-home-search" : "ch-search")?.focus();
         return;
       }
       const pickerOpen = $("ch-picker-modal") && !$("ch-picker-modal").classList.contains("hidden");
-      const shortcutsOpen = !$("ch-shortcuts-modal").classList.contains("hidden");
+      const shortcutsOpen = shortcuts.open;
       const cmdOpen = $("ch-cmd-modal") && !$("ch-cmd-modal").classList.contains("hidden");
       const compareOpen = $("ch-compare-modal") && !$("ch-compare-modal").classList.contains("hidden");
       const quizOpen = $("ch-quiz-modal") && !$("ch-quiz-modal").classList.contains("hidden");
