@@ -3926,3 +3926,10 @@ body.clock-preview { margin: 0; display: grid; min-height: 100dvh; align-items: 
   .board-history #ch-board-home { margin-left: auto; }
   .board-trail { order: 1; flex-basis: 100%; }
 }
+
+.board-history-divider { height: 18px; width: 1px; background: #ffffff30; margin: 0 3px; }
+#ch-board-undo, #ch-board-redo {
+  font-size: 1.15rem;
+  line-height: 1;
+  padding: 5px 8px;
+}

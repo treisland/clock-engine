@@ -274,6 +274,9 @@
             <div class="board-branch-bar hidden" id="ch-board-branch-bar" role="group" aria-label="Continuity branches"></div>
             <div class="board-watch-panel hidden" id="ch-board-watch-panel" aria-label="Watch Order Board"></div>
             <nav class="board-history" id="ch-board-history" aria-label="Board history">
+              <button type="button" class="util-btn" id="ch-board-undo" aria-label="Undo" aria-keyshortcuts="Control+Z Meta+Z" disabled>↶</button>
+              <button type="button" class="util-btn" id="ch-board-redo" aria-label="Redo" aria-keyshortcuts="Control+Shift+Z Control+Y Meta+Shift+Z" disabled>↷</button>
+              <span class="board-history-divider" aria-hidden="true"></span>
               <button type="button" class="util-btn" id="ch-board-back" title="Previous board view (↑)" aria-label="Previous board view" aria-keyshortcuts="ArrowUp">←</button>
               <button type="button" class="util-btn" id="ch-board-forward" title="Next board view (↓)" aria-label="Next board view" aria-keyshortcuts="ArrowDown">→</button>
               <div class="board-trail" id="ch-board-trail" aria-live="polite"></div>
@@ -513,6 +516,7 @@
             <div class="shortcut-row"><span>Board: Focus / Unfocus Card</span><span><kbd>F</kbd></span></div>
             <div class="shortcut-row"><span>Board: Zoom In / Out / Fit All</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
             <div class="shortcut-row"><span>Pin / Unpin Open or Focused Board Dossier</span><span><kbd>P</kbd></span></div>
+            <div class="shortcut-row"><span>Board: Undo / redo</span><span><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Shift+Z</kbd> / <kbd>Ctrl+Y</kbd></span></div>
             <div class="shortcut-row"><span>Board: Previous / next view</span><span><kbd>↑</kbd> <kbd>↓</kbd></span></div>
             <div class="shortcut-row"><span>Board: Full board</span><span><kbd>Home</kbd></span></div>
             <div class="shortcut-row"><span>Board: Expand selected connections / restore</span><span><kbd>C</kbd></span></div>
@@ -634,6 +638,7 @@
     let boardFullscreen = false;
     let boardWatchMode = false;
     let boardNeighbors = null;
+    const boardUndo = [], boardRedo = [];
     let boardHistory = [{}];
     let boardStep = 0;
     let boardScope = "";
@@ -3917,12 +3922,20 @@
       const wy = (my - boardPanY) / boardScale;
       const nextScale = Math.max(BOARD_MIN_SCALE, Math.min(BOARD_MAX_SCALE, boardScale * factor));
       if (Math.abs(nextScale - boardScale) < 0.0005) return;
+      const finish = beginBoardAction("Zoom board", { wheel: !animate });
       focusedBoardNodeId = null;
       boardPanX = mx - wx * nextScale;
       boardPanY = my - wy * nextScale;
       boardScale = nextScale;
       applyBoardTransform(animate);
       syncSelectedBoardNode();
+      finish();
+    }
+
+    function fitBoardAction() {
+      const finish = beginBoardAction("Fit board");
+      resetBoardView(true);
+      finish();
     }
 
     function resetBoardView(animate = true, durationMs = 260) {
@@ -4409,6 +4422,8 @@
     function clearBoardModes() {
       markedCards.clear();
       boardNeighbors = null;
+      boardUndo.length = boardRedo.length = 0;
+      syncBoardActions();
       boardHistory = [{}];
       boardStep = 0;
       boardScope = "";
@@ -4741,6 +4756,7 @@
           nodeMoved = false;
           const startX = e.clientX;
           const startY = e.clientY;
+          let finishMove;
           const origX = posMap[d.id].x;
           const origY = posMap[d.id].y;
           node.classList.add("is-dragging");
@@ -4748,7 +4764,11 @@
           function onMove(ev) {
             const rawDx = ev.clientX - startX;
             const rawDy = ev.clientY - startY;
-            if (!nodeMoved && Math.hypot(rawDx, rawDy) > 5) nodeMoved = true;
+            if (!nodeMoved && Math.hypot(rawDx, rawDy) > 5) {
+              nodeMoved = true;
+              finishMove = beginBoardAction(locked ? "Move card" : "Move " + d.title,
+                { persist: !boardNeighbors && !isolation });
+            }
             if (!nodeMoved) return;
             posMap[d.id].x = Math.max(-1200, Math.min(width + 1200, origX + rawDx / boardScale));
             posMap[d.id].y = Math.max(-1200, Math.min(totalH + 1200, origY + rawDy / boardScale));
@@ -4770,6 +4790,7 @@
               saveBoardCustomPositions(activeItem.id, boardLayout, saved);
               syncBoardResetPosButton();
             }
+            if (node.isConnected) finishMove?.();
           }
           window.addEventListener("pointermove", onMove);
           window.addEventListener("pointerup", onUp);
@@ -4779,6 +4800,10 @@
         node.addEventListener("click", (e) => {
           e.stopPropagation();
           if (nodeMoved) { nodeMoved = false; return; }
+          const changesSelection = isolation?.group
+            ? !locked && (!markedCards.has(d.id) || markedCards.size !== 1)
+            : !isolation && markedCards.size > 0;
+          const finishSelection = changesSelection ? beginBoardAction("Change selection") : null;
           if (isolation?.group && !locked) {
             markedCards = new Set([d.id]);
             syncSelectedBoardNode();
@@ -4787,6 +4812,7 @@
             syncSelectedBoardNode();
           }
           activeIndex = idx;
+          finishSelection?.();
           const modalEl = $("ch-modal");
           const drawerOpen = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
           if (drawerOpen && !locked) openModal(filteredEntries[idx]);
@@ -5936,7 +5962,7 @@
     }
     if ($("ch-board-zoom-reset")) {
       $("ch-board-zoom-reset").addEventListener("click", () => {
-        resetBoardView(true);
+        fitBoardAction();
         playTone(520, 0.045, "triangle", 0.03);
       });
     }
@@ -5994,7 +6020,8 @@
     }
 
     function renderBoardTrail(visible, byId) {
-      const current = boardHistory[boardStep];
+      const current = { ...boardHistory[boardStep] };
+      boardHistory[boardStep] = current;
       const ids = isolation ? (isolation.group ? [...isolation.ids] : [isolation.id]) : current.roots || [];
       const names = ids.map(id => byId.get(id)?.title).filter(Boolean);
       const title = isolation ? "Focused" : boardNeighbors ?
@@ -6037,28 +6064,90 @@
     }
 
     function saveBoardStep() {
-      Object.assign(boardHistory[boardStep], {
+      boardHistory[boardStep] = {
+        ...boardHistory[boardStep],
         ...boardCamera(), layout: boardLayout, branch: activeBoardBranch,
         positions: structuredClone(boardPosMap),
         selection: new Set(markedCards),
         neighbors: boardNeighbors && new Set(boardNeighbors),
         isolation: isolation && { ...isolation },
-      });
+      };
     }
+
+    // Steps are replaced on save, so action snapshots can share unchanged breadcrumbs.
+    function captureBoardAction(persist) {
+      saveBoardStep();
+      return {
+        steps: boardHistory.slice(), index: boardStep,
+        custom: persist ? loadBoardCustomPositions(activeItem.id, boardLayout) : null,
+      };
+    }
+
+    function syncBoardActions() {
+      for (const [id, stack, verb, shortcut] of [
+        ["ch-board-undo", boardUndo, "Undo", "Ctrl+Z"],
+        ["ch-board-redo", boardRedo, "Redo", "Ctrl+Shift+Z or Ctrl+Y"],
+      ]) {
+        const button = $(id);
+        if (!button) continue;
+        const action = stack.at(-1);
+        button.disabled = !action;
+        button.title = (action ? verb + " — " + action.label : verb) + " (" + shortcut + ")";
+        button.setAttribute("aria-label", action ? verb + " " + action.label : verb);
+      }
+    }
+
+    function beginBoardAction(label, { persist = false, wheel = false } = {}) {
+      const scope = boardScope;
+      const last = boardUndo.at(-1);
+      const merge = wheel && !boardRedo.length && last?.wheelUntil > performance.now() && last.after.index === boardStep;
+      const before = merge ? last.before : captureBoardAction(persist);
+      return () => {
+        if (!scope || scope !== boardScope) return;
+        const after = captureBoardAction(persist);
+        if (merge) boardUndo.pop();
+        boardUndo.push({ label, before, after, wheelUntil: wheel ? performance.now() + 350 : 0 });
+        if (boardUndo.length > 50) boardUndo.shift();
+        boardRedo.length = 0;
+        syncBoardActions();
+      };
+    }
+
+    function replayBoardAction(redo) {
+      const source = redo ? boardRedo : boardUndo;
+      const action = source.pop();
+      if (!action) return;
+      action.wheelUntil = 0;
+      (redo ? boardUndo : boardRedo).push(action);
+      const snapshot = redo ? action.after : action.before;
+      boardHistory = snapshot.steps.slice();
+      boardStep = snapshot.index;
+      const saved = boardHistory[boardStep];
+      if (snapshot.custom) saveBoardCustomPositions(activeItem.id, saved.layout, snapshot.custom);
+      restoreBoardStep(saved);
+      syncBoardActions();
+    }
+
+    $("ch-board-undo").onclick = () => replayBoardAction(false);
+    $("ch-board-redo").onclick = () => replayBoardAction(true);
 
     function visitBoardStep(index) {
       if (index === boardStep || !boardHistory[index]) return;
+      if (boardUndo.length) boardUndo.at(-1).wheelUntil = 0;
       const fromTrail = $("ch-board-trail").contains(document.activeElement);
       saveBoardStep();
       boardStep = index;
-      const saved = boardHistory[index];
+      restoreBoardStep(boardHistory[index]);
+      if (fromTrail) $("ch-board-trail").lastElementChild?.focus({ preventScroll: true });
+    }
+
+    function restoreBoardStep(saved) {
       boardLayout = saved.layout;
       activeBoardBranch = saved.branch;
       markedCards = new Set(saved.selection);
       isolation = saved.isolation && { ...saved.isolation };
       boardNeighbors = saved.neighbors && new Set(saved.neighbors);
       redrawBoardMode(saved);
-      if (fromTrail) $("ch-board-trail").lastElementChild?.focus({ preventScroll: true });
     }
 
     function startBoardStep(roots) {
@@ -6076,25 +6165,34 @@
     }
 
     function expandBoardConnections(ids) {
+      const finish = beginBoardAction(ids.length === 1 ? "Expand connections" : "Expand " + ids.length + " cards");
       startBoardStep(ids);
       if (isolation?.group) markedCards = new Set(ids);
       boardNeighbors ||= new Set();
       for (const id of ids) boardNeighbors.add(id);
       isolation = null;
       redrawBoardMode();
+      finish();
+    }
+
+    function restoreViewAction(index) {
+      const finish = beginBoardAction("Restore board view");
+      visitBoardStep(index);
+      finish();
     }
 
     function toggleBoardMode(key) {
-      if (key === "h" && isolation) return visitBoardStep(boardStep - 1);
+      if (key === "h" && isolation) return restoreViewAction(boardStep - 1);
       const selected = filteredEntries[activeIndex];
       const first = selected && canSelectBoardEntry(selected) ? selected : filteredEntries.find(canSelectBoardEntry);
       if (!first) return;
       if (key === "c") {
         const pending = pendingBoardExpansion();
-        if (boardNeighbors && !pending.length) return visitBoardStep(connectionReturnStep());
+        if (boardNeighbors && !pending.length) return restoreViewAction(connectionReturnStep());
         expandBoardConnections(pending.length ? pending : [first.id]);
         return;
       }
+      const finish = beginBoardAction("Hide other cards");
       startBoardStep();
       activeIndex = filteredEntries.indexOf(first);
       const group = markedCards.size > 0;
@@ -6103,6 +6201,7 @@
         ids: group ? new Set(markedCards) : new Set(filteredEntries.filter(canSelectBoardEntry).map(entry => entry.id)) };
       boardNeighbors = null;
       redrawBoardMode();
+      finish();
     }
     $("ch-board-back").onclick = () => visitBoardStep(boardStep - 1);
     $("ch-board-forward").onclick = () => visitBoardStep(boardStep + 1);
@@ -6115,8 +6214,10 @@
         btn.addEventListener("click", () => {
           const nextLayout = btn.dataset.layout;
           if (!["network", "timeline", "columns", "ring"].includes(nextLayout) || nextLayout === boardLayout) return;
+          const finish = beginBoardAction("Change board layout");
           boardLayout = nextLayout;
           renderBoard();
+          finish();
           playTone(540, 0.04);
         });
       });
@@ -6124,9 +6225,11 @@
     if ($("ch-board-reset-pos")) {
       $("ch-board-reset-pos").addEventListener("click", () => {
         if (!activeItem) return;
+        const finish = beginBoardAction("Reset card positions", { persist: true });
         saveBoardCustomPositions(activeItem.id, boardLayout, {});
         syncBoardResetPosButton();
         renderBoard();
+        finish();
         playTone(460, 0.05, "triangle", 0.03);
       });
     }
@@ -6218,7 +6321,8 @@
         e.stopImmediatePropagation();
         e.preventDefault();
         const card = e.target.closest(".board-node:not(.is-spoiled)");
-        const before = markedCards;
+        const before = new Set(markedCards);
+        const finishSelection = beginBoardAction("Change selection");
         const bounds = boardCanvasEl.getBoundingClientRect();
         const candidates = Array.from(boardCanvasEl.querySelectorAll(".board-node:not(.is-spoiled):not([hidden])"),
           node => ({ id: node.dataset.id, rect: node.getBoundingClientRect() }));
@@ -6265,6 +6369,7 @@
             activeIndex = filteredEntries.findIndex(entry => markedCards.has(entry.id));
           }
           syncSelectedBoardNode();
+          if (before.size !== markedCards.size || [...before].some(id => !markedCards.has(id))) finishSelection();
         }
         boardCanvasEl.addEventListener("pointermove", move);
         boardCanvasEl.addEventListener("pointerup", finish);
@@ -6277,11 +6382,14 @@
         e.preventDefault();
         const startX = e.clientX;
         const startY = e.clientY;
+        let finishPan;
         const origPanX = boardPanX;
         const origPanY = boardPanY;
         boardCanvasEl.classList.add("is-panning");
 
         function onPanMove(ev) {
+          if (!finishPan && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
+          finishPan ||= beginBoardAction("Pan board");
           if (focusedBoardNodeId !== null) {
             focusedBoardNodeId = null;
             syncSelectedBoardNode();
@@ -6291,11 +6399,12 @@
           applyBoardTransform(false);
         }
         function onPanUp(ev) {
-          if (!isolation && markedCards.size && ev.type === "pointerup" &&
-              Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) {
+          if (!finishPan && !isolation && markedCards.size && ev.type === "pointerup") {
+            finishPan = beginBoardAction("Clear selection");
             markedCards.clear();
             syncSelectedBoardNode();
           }
+          finishPan?.();
           boardCanvasEl.classList.remove("is-panning");
           window.removeEventListener("pointermove", onPanMove);
           window.removeEventListener("pointerup", onPanUp);
@@ -6421,13 +6530,17 @@
         if (!hadOverlay && !hubHomeActive && viewMode === "board" && (isolation || boardNeighbors)) {
           if (!e.repeat) visitBoardStep(boardStep - 1);
         } else if (!hadOverlay && markedCards.size) {
+          const finish = beginBoardAction("Clear selection");
           markedCards.clear();
           syncSelectedBoardNode();
+          finish();
         } else if (!hadOverlay && boardFullscreen) setBoardFullscreen(false);
         return;
       }
       if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const undoKey = (e.ctrlKey || e.metaKey) && !e.altKey &&
+        (e.key.toLowerCase() === "z" || (!e.shiftKey && e.key.toLowerCase() === "y"));
+      if ((e.ctrlKey || e.metaKey || e.altKey) && !undoKey) return;
       if (e.key === "?") { e.preventDefault(); $("ch-shortcuts-modal").classList.toggle("hidden"); return; }
       if (e.key === "/") {
         e.preventDefault();
@@ -6446,6 +6559,17 @@
       const theaterOpen = $("ch-theater-modal") && !$("ch-theater-modal").classList.contains("hidden");
       if (pickerOpen || shortcutsOpen || cmdOpen || compareOpen || quizOpen || personOpen || creditsOpen || watchlistOpen || aboutOpen || theaterOpen) return;
 
+      if (undoKey) {
+        if (hubHomeActive || viewMode !== "board" || boardWatchMode || e.target.isContentEditable ||
+            e.target.closest?.("form, [role='textbox']") || e.isComposing ||
+            document.querySelector("dialog[open]") || !$("ch-modal").classList.contains("hidden") ||
+            !$("ch-board-history").getClientRects().length) return;
+        const redo = e.shiftKey || e.key.toLowerCase() === "y";
+        if (!(redo ? boardRedo : boardUndo).length) return;
+        e.preventDefault();
+        if (!e.repeat) replayBoardAction(redo);
+        return;
+      }
       if (hubHomeActive) {
         handleCatalogPosterKeys(e);
         return;
@@ -6516,7 +6640,7 @@
         if (e.target.closest?.(".board-filters, .board-empty") && ["Enter", " ", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
         if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomBoardAt(1.22, undefined, undefined, true); return; }
         if (e.key === "-") { e.preventDefault(); zoomBoardAt(1 / 1.22, undefined, undefined, true); return; }
-        if (e.key === "0") { e.preventDefault(); resetBoardView(true); return; }
+        if (e.key === "0") { e.preventDefault(); fitBoardAction(); return; }
         if (lowerKey === "f") {
           e.preventDefault();
           let targetIdx = hoveredBoardIdx;
@@ -6527,8 +6651,10 @@
           if (targetIdx === null) targetIdx = Math.min(activeIndex, filteredEntries.length - 1);
           const raw = filteredEntries[targetIdx];
           if (raw) {
+            const finish = beginBoardAction("Focus card");
             activeIndex = targetIdx;
             toggleFocusBoardNode(raw.id);
+            finish();
           }
           return;
         }
