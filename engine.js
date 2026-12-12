@@ -3679,6 +3679,7 @@
         const isPinned = pins.has(d.id);
         const card = document.createElement("article");
         card.className = `dossier-card${locked ? " is-spoiled" : ""}`;
+        if (!locked) card.dataset.dossierId = raw.id;
         card.dataset.accent = d.accent;
         card.setAttribute("tabindex", "0");
         const lockHtml = locked ? `<div class="spoiler-lock"><span>[REDACTED // ${spoilerRequirement(d.minSeason).toUpperCase()} SPOILER]</span><small>Raise Spoiler Guard to unlock</small></div>` : "";
@@ -3743,6 +3744,7 @@
         const svg = getIcon(d.iconKey);
         const locked = isLocked(d);
         const row = document.createElement("div"); row.className = "timeline-item"; row.dataset.accent = d.accent;
+        if (!locked) row.dataset.dossierId = raw.id;
         const imgPosStyle = d.imagePos ? ` style="object-position:${d.imagePos}"` : ` style="object-position:center top"`;
         const imgHtml = d.image && !locked ? `<img src="${d.image}" alt="${d.title}" loading="lazy"${imgPosStyle} onerror="this.style.display='none'" />` : "";
         row.innerHTML = `
