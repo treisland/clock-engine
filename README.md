@@ -30,3 +30,7 @@ The Watch Guide opens the board in the selected continuity. Watch Order uses the
 Dossier boards offer **Connections only** with expandable neighbors. The episode view accepts a `?season=` route and supports whole-season and selected-episode watched actions. Bulk progress updates preserve the current Spoiler Guard setting.
 
 People records may include `bioSource` and a `creditsLens` array. A Lens card can supply `title`, `summary`, `source`, `showId`, and optional `dossierId`, `variantId`, `season`, `episode`, or `minSeason`. Cast flips and profiles render the same sourced content and apply Spoiler Guard before revealing protected credits.
+
+### Optional creator footer
+
+Set `creator` in `ClockHub.init` with a `name`, HTTPS `url`, optional `avatar` image path and optional `handle`. The signature uses `hubLogo` and `footerNote`. Set `releaseTag` alongside the GitHub repository URL in `repoUrl` to link to release notes. Omitting the creator retains the compact footer.
