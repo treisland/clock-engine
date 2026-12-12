@@ -8,6 +8,37 @@
       .replace(/'/g, "&#39;");
   }
 
+  function buildFooter(cfg) {
+    const { creator, repoUrl, footerNote, releaseTag } = cfg;
+    const external = 'target="_blank" rel="noopener noreferrer"';
+    const github = repoUrl && /^https?:\/\//i.test(repoUrl)
+      ? `<a class="hub-footer-link" href="${esc(repoUrl)}" ${external}><svg class="repo-gh-icon" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> View on GitHub &#8599;</a>`
+      : "";
+    const note = footerNote ? `<span class="hub-footer-note">${esc(footerNote)}</span>` : "";
+    if (!creator?.name || !/^https:\/\//i.test(creator.url || "")) {
+      return note || github ? `<footer class="hub-footer" id="ch-site-footer">${note}${github}</footer>` : "";
+    }
+    const version = github && releaseTag
+      ? `<a class="hub-release" href="${esc(repoUrl.replace(/\/$/, ""))}/releases/tag/${encodeURIComponent(releaseTag)}"
+            aria-label="Release notes for ${esc(releaseTag)}" ${external}>${esc(releaseTag)}</a>`
+      : "";
+    return `<footer class="hub-footer hub-signature" id="ch-site-footer">
+      <div class="hub-signature-brand">
+        <strong>${esc(cfg.hubLogo || "CLOCK-HUB")}</strong> ${version}
+        ${note}
+      </div>
+      <a class="hub-creator" href="${esc(creator.url)}" ${external}>
+        ${creator.avatar ? `<img alt="" width="40" height="40" loading="lazy" decoding="async" src="${esc(creator.avatar)}">` : ""}
+        <span>Created by <strong>${esc(creator.name)} &#8599;</strong>
+          ${creator.handle ? `<span class="hub-handle">${esc(creator.handle)}</span>` : ""}
+        </span>
+      </a>
+      <div class="hub-signature-links">${github}
+        <span>&copy; ${new Date().getFullYear()} ${esc(creator.name)}</span>
+      </div>
+    </footer>`;
+  }
+
   function buildShell(root, cfg) {
     const showHubBar = cfg.showHubBar !== false;
     const gateHtml =
@@ -254,18 +285,7 @@
           </div>
           <div class="episodes-view hidden" id="ch-episodes" aria-label="Seasons and Episodes Guide"></div>
         </section>
-        ${
-          cfg.repoUrl || cfg.footerNote
-            ? `<footer class="hub-footer" id="ch-site-footer">
-                ${cfg.footerNote ? `<span class="hub-footer-note">${esc(cfg.footerNote)}</span>` : ""}
-                ${
-                  cfg.repoUrl
-                    ? `<a class="hub-footer-link" href="${esc(cfg.repoUrl)}" target="_blank" rel="noopener noreferrer"><svg class="repo-gh-icon" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> View on GitHub &#8599;</a>`
-                    : ""
-                }
-              </footer>`
-            : ""
-        }
+        ${buildFooter(cfg)}
       </div>
 
       ${
@@ -502,7 +522,24 @@
     `;
   }
 
+  function resolveLayout(item, raw, variant, view) {
+    const defaults = item?.appearance;
+    const local = raw?.presentation;
+    return { ...defaults?.[view], ...defaults?.types?.[raw?.type]?.[view],
+      ...local?.[view], ...local?.variants?.[variant]?.[view] };
+  }
+
+  function frameImage(image, layout, fallback) {
+    if (!image) return;
+    image.style.objectPosition = layout.x != null || layout.y != null
+      ? (layout.x ?? 50) + "% " + (layout.y ?? 50) + "%" : fallback || "";
+    image.style.objectFit = layout.fit || "";
+    image.style.scale = layout.zoom ? String(layout.zoom / 100) : "";
+    image.style.transformOrigin = layout.zoom ? image.style.objectPosition : "";
+  }
+
   function init(cfg) {
+    const localStorage = cfg.preview ? { getItem: () => null, setItem() {}, removeItem() {} } : window.localStorage;
     const root = document.getElementById(cfg.rootId || "clock-hub-root");
     if (!root) return;
     if (cfg.cardOpenHint) {
@@ -2770,7 +2807,7 @@
         if (iso) el.textContent = formatLiveCountdown(iso);
       });
     }
-    setInterval(() => {
+    if (!cfg.preview) setInterval(() => {
       updateCountdown();
       tickLiveBadges();
     }, 1000);
@@ -3655,10 +3692,10 @@
         card.setAttribute("tabindex", "0");
         const lockHtml = locked ? `<div class="spoiler-lock"><span>[REDACTED // ${spoilerRequirement(d.minSeason).toUpperCase()} SPOILER]</span><small>Raise Spoiler Guard to unlock</small></div>` : "";
         const imgPosStyle = d.imagePos ? ` style="object-position:${d.imagePos}"` : "";
-        const imgHtml = d.image ? `<img class="card-promo-img" src="${d.image}" alt="${d.title}" loading="lazy"${imgPosStyle} onerror="this.style.display='none'" />` : "";
+        const imgHtml = d.image ? `<img class="card-promo-img" src="${esc(d.image)}" alt="${esc(d.title)}" loading="lazy"${imgPosStyle} onerror="this.style.display='none'" />` : "";
         const variantHtml = raw.variants && raw.variants.length
           ? `<div class="variant-toggle" role="group" aria-label="Era toggle">${raw.variants
-              .map((v) => `<button class="variant-btn${v.id === d._variantId ? " active" : ""}" data-variant="${v.id}">${v.label}</button>`)
+              .map((v) => `<button class="variant-btn${v.id === d._variantId ? " active" : ""}" data-variant="${esc(v.id)}">${esc(v.label)}</button>`)
               .join("")}</div>`
           : "";
         const pinHtml = !locked ? `<button class="card-pin-btn${isPinned ? " pinned" : ""}" aria-pressed="${isPinned}" title="Pin dossier">${isPinned ? "★" : "☆"}</button>` : "";
@@ -3673,16 +3710,20 @@
             ${variantHtml}
           </div>
           <div class="card-body">
-            <div><h2 class="card-title">${d.title}</h2><p class="card-subtitle">${d.subtitle}</p></div>
+            <div><h2 class="card-title">${esc(d.title)}</h2><p class="card-subtitle">${esc(d.subtitle)}</p></div>
             <div class="card-badges">${[getSector(d), d.status].filter(Boolean).map(value => `<span class="meta-badge">${esc(value)}</span>`).join("")}</div>
-            <p class="card-summary">${d.summary}</p>
+            <p class="card-summary">${esc(d.summary)}</p>
             ${!locked && hasCardIntel(d) ? `<div class="card-intel"><span class="intel-label">${esc(d.intelLabel)}</span><span class="intel-value">${esc(d.intelValue)}</span></div>` : ""}
           </div>
           ${pinHtml}`;
+        const layout = resolveLayout(activeItem, raw, d._variantId, "card");
+        card.classList.toggle("has-left-art", layout.placement === "left");
+        frameImage(card.querySelector(".card-promo-img"), layout, d.imagePos);
         card.querySelectorAll(".variant-btn").forEach((vb) => {
           vb.addEventListener("click", (e) => {
             e.stopPropagation();
             selectedVariants[raw.id] = vb.dataset.variant;
+            cfg.onPreview?.({ view: "card", id: raw.id, variant: vb.dataset.variant });
             renderCarousel();
             playTone(600, 0.04);
           });
@@ -4776,6 +4817,7 @@
       if (!modalEl) return;
       const isFlipped = Boolean(flipped) && modalCastMatches.length > 0;
       modalEl.classList.toggle("is-flipped", isFlipped);
+      if (cfg.preview && modalEntry) cfg.onPreview?.({ view: isFlipped ? "cast" : "modal", id: modalEntry.id, variant: selectedVariants[modalEntry.id] });
       const frontEl = modalEl.querySelector(".modal-card-front");
       const backEl = $("ch-modal-back");
       if (frontEl) {
@@ -4872,7 +4914,10 @@
         .filter((item) => item.showId !== activeItem.id)
         .map((item) => item.showTitle))].slice(0, 4);
 
+      const castLayout = resolveLayout(activeItem, raw, resolved._variantId, "cast");
+      $("ch-modal-back").classList.toggle("is-portrait-modal", castLayout.placement !== "top");
       portraitEl.innerHTML = renderPersonAvatarHtml(person, "modal-cast-avatar");
+      frameImage(portraitEl.querySelector("img"), castLayout);
       bodyEl.innerHTML = `
         <div class="modal-title-row">
           <div><h2 class="modal-title modal-back-name">${esc(person.name)}</h2><p class="modal-subtitle">${esc(subtitle)}</p></div>
@@ -4929,8 +4974,10 @@
       const flipInnerEl = $("ch-modal-flip-inner");
       if (modalCardEl) modalCardEl.classList.toggle("has-cast-flip", modalCastMatches.length > 0);
       const mImg = $("ch-m-img");
+      const layout = resolveLayout(activeItem, raw, d._variantId, "modal");
       function syncModalOrientation() {
-        const isPortrait = d.type === "character" || (mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92);
+        const auto = d.type === "character" || (mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92);
+        const isPortrait = layout.placement === "left" || (layout.placement !== "top" && auto);
         if (modalCardEl) modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
         if (flipInnerEl) flipInnerEl.classList.toggle("is-portrait-modal", isPortrait);
       }
@@ -4938,7 +4985,7 @@
         mImg.onload = syncModalOrientation;
         mImg.src = d.image;
         mImg.alt = d.title;
-        mImg.style.objectPosition = d.imagePos || "center top";
+        frameImage(mImg, layout, d.imagePos || "center top");
         mImg.style.display = "block";
         mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); if (flipInnerEl) flipInnerEl.classList.remove("is-portrait-modal"); };
         syncModalOrientation();
@@ -4967,6 +5014,7 @@
         const btn = document.createElement("button"); btn.className = "connection-chip"; btn.textContent = `${target.title} →`;
         if (relation.label) btn.title = relation.label;
         btn.addEventListener("click", () => {
+          if (cfg.preview) return openModal(rawTarget);
           let ti = filteredEntries.findIndex((x) => x.id === cid);
           if (ti === -1) { resetFilters(); ti = filteredEntries.findIndex((x) => x.id === cid); }
           if (ti !== -1) {
@@ -5112,6 +5160,7 @@
         .map((did) => allEntries.find((x) => x.id === did))
         .filter((target) => target && !isLocked(resolveEntry(target)));
 
+      frameImage(mImg, {});
       const coverSrc = getInstallmentCover(film, validDossiers);
       function syncModalOrientation() {
         const isPortrait = mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92;
@@ -5226,6 +5275,7 @@
     }
 
     function closeModal(immediate = false) {
+      if (cfg.preview) cfg.onPreview?.({ view: "card", id: filteredEntries[0]?.id, variant: selectedVariants[filteredEntries[0]?.id] });
       const modalEl = $("ch-modal");
       const boardEl = $("ch-board");
       modalEntry = null;
@@ -6230,6 +6280,34 @@
       ctx.globalAlpha = 1;
       if (!reducedMotion) requestAnimationFrame(animateCanvas);
     }
+    if (cfg.preview) {
+      // Run the reader in a dedicated frame, without routing, persistence or the background animation.
+      const viewport = $("ch-viewport");
+      document.body.append(viewport, $("ch-modal"));
+      root.hidden = true;
+      root.style.display = "none";
+      document.body.classList.add("clock-preview");
+      document.addEventListener("click", event => {
+        if (event.target.closest("a, .card-pin-btn, .modal-actions-bar button:not(#ch-m-lens), #ch-m-flip-profile, [data-lens-show]")) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }, true);
+      return function preview({ item, id, variant, view, level, people, theme }) {
+        activeItem = loadedItems[item.id] = item;
+        document.documentElement.dataset.theme = theme || item.defaultTheme || item.themes?.[0]?.id || "";
+        for (const person of people) peopleMap[person.id] = person;
+        gateValue = level;
+        const raw = getEntries(item).find(entry => entry.id === id);
+        if (!raw) return;
+        selectedVariants[id] = variant;
+        filteredEntries = [raw];
+        activeIndex = 0;
+        renderCarousel();
+        if (view === "card" || isLocked(resolveEntry(raw))) closeModal(true);
+        else openModal(raw, true, view === "cast");
+      };
+    }
     resizeCanvas(); initParticles(); animateCanvas();
     window.addEventListener("resize", () => { resizeCanvas(); initParticles(); });
 
@@ -6573,5 +6651,5 @@
     return { getCatalogSpoilerLevel, openArchive, refreshArchive, setCatalogItemAction, refreshLibrary };
   }
 
-  window.ClockHub = { init };
+  window.ClockHub = { init, resolveLayout };
 })();
