@@ -83,8 +83,7 @@
                       <button class="util-btn" data-status="archive">ARCHIVES</button>
                     </div>
                     <div class="view-toggle" id="ch-home-sort-group" role="group" aria-label="Sort order">
-                      <button class="util-btn active" data-sort="default">DEFAULT</button>
-                      <button class="util-btn" data-sort="asc">A &#8594; Z</button>
+                      <button class="util-btn active" data-sort="asc">A &#8594; Z</button>
                       <button class="util-btn" data-sort="desc">Z &#8594; A</button>
                     </div>
                   </div>
@@ -112,7 +111,7 @@
           </div>
           <div class="title-lockup">
             <p class="eyebrow" id="ch-eyebrow"></p>
-            <h1 class="main-title" id="ch-title"></h1>
+            <h1 class="main-title" id="ch-title" tabindex="-1"></h1>
             <p class="subtitle" id="ch-subtitle"></p>
             <div class="parent-series-wrap hidden" id="ch-parent-series-wrap" aria-label="Parent series or universe"></div>
           </div>
@@ -216,7 +215,7 @@
                   <button class="util-btn board-zoom-reset" id="ch-board-zoom-reset" title="Zoom all the way back out / Fit all nodes (0)">FIT ALL</button>
                 </div>
                 <button class="util-btn hidden" type="button" id="ch-board-watch-mode" aria-pressed="false">Watch Order</button>
-                <button class="util-btn" type="button" id="ch-board-neighbors" aria-pressed="false">Connections only</button>
+                <button class="util-btn" type="button" id="ch-board-neighbors" aria-keyshortcuts="C" aria-pressed="false" title="Toggle connections only (C)">Connections only · C</button>
                 <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" title="Toggle Full-Screen Conspiracy Board (Desktop)">&#x26F6; FULL SCREEN</button>
               </div>
             </div>
@@ -288,8 +287,7 @@
                       <button class="util-btn" data-status="archive">ARCHIVES</button>
                     </div>
                     <div class="view-toggle" id="ch-picker-sort-group" role="group" aria-label="Sort order">
-                      <button class="util-btn active" data-sort="default">DEFAULT</button>
-                      <button class="util-btn" data-sort="asc">A &#8594; Z</button>
+                      <button class="util-btn active" data-sort="asc">A &#8594; Z</button>
                       <button class="util-btn" data-sort="desc">Z &#8594; A</button>
                     </div>
                   </div>
@@ -484,6 +482,7 @@
             <div class="shortcut-row"><span>Board: Focus / Unfocus Card</span><span><kbd>F</kbd></span></div>
             <div class="shortcut-row"><span>Board: Zoom In / Out / Fit All</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
             <div class="shortcut-row"><span>Pin / Unpin Open or Focused Board Dossier</span><span><kbd>P</kbd></span></div>
+            <div class="shortcut-row"><span>Board: Toggle Connections Only</span><span><kbd>C</kbd></span></div>
             <div class="shortcut-row"><span>Board: Toggle Pinned Filter</span><span><kbd>Shift+P</kbd></span></div>
             <div class="shortcut-row"><span>Board: Toggle Full Screen</span><span><kbd>M</kbd></span></div>
             <div class="shortcut-row"><span>Focus Search Bar</span><span><kbd>/</kbd></span></div>
@@ -493,6 +492,12 @@
         </div>
       </div>
       <div class="hud-toast" id="ch-toast" role="status" aria-live="polite"></div>
+      ${typeof cfg.dataSource?.fetchShow === "function" ? `
+        <div id="ch-archive-announcement" class="sr-only" role="status"></div>
+        <div id="ch-archive-status" class="archive-status" hidden>
+          <span id="ch-archive-status-text" aria-hidden="true"></span>
+          <button id="ch-archive-retry" class="util-btn" type="button" hidden>Try again</button>
+        </div>` : ""}
       <button type="button" class="back-to-top-btn" id="ch-back-to-top" aria-label="Back to top">&#8593; TOP</button>
     `;
   }
@@ -524,7 +529,17 @@
     }
 
     const prefix = cfg.storagePrefix || "clockhub";
+    const library = cfg.libraryStorage || {
+      getItem: key => localStorage.getItem(key),
+      setItem: (key, value) => localStorage.setItem(key, value),
+    };
     const $ = (id) => document.getElementById(id);
+    const canFetchShow = typeof cfg.dataSource?.fetchShow === "function";
+    const loadedItems = cfg.items || {};
+    const indexedItems = cfg.itemIndex || {};
+    const pendingItems = new Map();
+    let archiveRequest = 0;
+    let archivePending = false;
     const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let toastTimer = null;
 
@@ -650,11 +665,11 @@
       };
     }
 
-    function resolveEntry(d) {
+    function resolveEntry(d, level = gateValue, variants = selectedVariants) {
       if (!d || !d.variants || !d.variants.length) return d;
-      const selection = d.variants.find((variant) => variant.id === selectedVariants[d.id]);
+      const selection = d.variants.find((variant) => variant.id === variants?.[d.id]);
       const v = selection
-        || d.variants.find((variant) => !isLocked({ ...d, ...variant }))
+        || d.variants.find((variant) => !isLocked({ ...d, ...variant }, level))
         || d.variants[0];
       return { ...d, ...v, id: d.id, _variantId: v.id };
     }
@@ -662,14 +677,14 @@
     function getPinnedSet() {
       if (!activeItem) return new Set();
       try {
-        const raw = localStorage.getItem(`${prefix}_pins_${activeItem.id}`);
+        const raw = library.getItem(`${prefix}_pins_${activeItem.id}`);
         return new Set(raw ? JSON.parse(raw) : []);
       } catch { return new Set(); }
     }
 
     function savePinnedSet(set) {
       if (!activeItem) return;
-      try { localStorage.setItem(`${prefix}_pins_${activeItem.id}`, JSON.stringify(Array.from(set))); } catch {}
+      try { library.setItem(`${prefix}_pins_${activeItem.id}`, JSON.stringify(Array.from(set))); } catch {}
     }
 
     function updatePinnedCount() {
@@ -754,9 +769,23 @@
       const icons = (activeItem && activeItem.icons) || {};
       return icons[key] || icons[Object.keys(icons)[0]] || "";
     }
-    function isLocked(entry) {
-      if (cfg.gateMode === "spoiler") return ((entry && entry.minSeason) || 1) > gateValue;
+    function isLocked(entry, level = gateValue) {
+      if (cfg.gateMode === "spoiler") return ((entry && entry.minSeason) || 1) > level;
       return false;
+    }
+
+    function getIndexedItem(id) {
+      if (Object.hasOwn(loadedItems, id)) return loadedItems[id];
+      if (Object.hasOwn(indexedItems, id)) return indexedItems[id];
+      return null;
+    }
+
+    function getSearchEntries(item) {
+      if (!canFetchShow || item.id === activeItem?.id) {
+        return getEntries(item).map(entry => resolveEntry(entry)).filter(entry => !isLocked(entry));
+      }
+      const level = getCatalogSpoilerLevel(item.id);
+      return getEntries(item).map(entry => resolveEntry(entry, level, null)).filter(entry => !isLocked(entry, level));
     }
 
     function formatLiveCountdown(iso) {
@@ -774,12 +803,12 @@
     // Watchlist helpers
     function getWatchlistSet() {
       try {
-        const raw = localStorage.getItem(`${prefix}_watchlist`);
+        const raw = library.getItem(`${prefix}_watchlist`);
         return new Set(raw ? JSON.parse(raw) : []);
       } catch { return new Set(); }
     }
     function saveWatchlistSet(set) {
-      try { localStorage.setItem(`${prefix}_watchlist`, JSON.stringify(Array.from(set))); } catch {}
+      try { library.setItem(`${prefix}_watchlist`, JSON.stringify(Array.from(set))); } catch {}
     }
     function toggleWatchlist(showId) {
       const set = getWatchlistSet();
@@ -797,7 +826,7 @@
 
     function getCustomWatchlists() {
       try {
-        const raw = localStorage.getItem(`${prefix}:watchlists`);
+        const raw = library.getItem(`${prefix}:watchlists`);
         const arr = raw ? JSON.parse(raw) : [];
         if (!Array.isArray(arr)) return [];
         return arr
@@ -814,7 +843,7 @@
 
     function saveCustomWatchlists(lists) {
       try {
-        localStorage.setItem(`${prefix}:watchlists`, JSON.stringify(lists));
+        library.setItem(`${prefix}:watchlists`, JSON.stringify(lists));
       } catch {}
     }
 
@@ -997,24 +1026,24 @@
     function getWatchedOrderSet(showId) {
       if (!showId) return new Set();
       try {
-        const raw = localStorage.getItem(`${prefix}_wo_watched_${showId}`);
+        const raw = library.getItem(`${prefix}_wo_watched_${showId}`);
         return new Set(raw ? JSON.parse(raw) : []);
       } catch { return new Set(); }
     }
     function saveWatchedOrderSet(showId, set) {
       if (!showId) return;
-      try { localStorage.setItem(`${prefix}_wo_watched_${showId}`, JSON.stringify(Array.from(set))); } catch {}
+      try { library.setItem(`${prefix}_wo_watched_${showId}`, JSON.stringify(Array.from(set))); } catch {}
     }
     function getWatchedEpisodesSet(showId) {
       if (!showId) return new Set();
       try {
-        const raw = localStorage.getItem(`${prefix}_watched_${showId}`);
+        const raw = library.getItem(`${prefix}_watched_${showId}`);
         return new Set(raw ? JSON.parse(raw) : []);
       } catch { return new Set(); }
     }
     function saveWatchedEpisodesSet(showId, set) {
       if (!showId) return;
-      try { localStorage.setItem(`${prefix}_watched_${showId}`, JSON.stringify(Array.from(set))); } catch {}
+      try { library.setItem(`${prefix}_watched_${showId}`, JSON.stringify(Array.from(set))); } catch {}
     }
     function getSyncSpoiler() {
       try { return localStorage.getItem(`${prefix}_sync_spoiler`) === "1"; } catch { return false; }
@@ -1047,6 +1076,7 @@
         [entry, ...(entry.variants || [])].forEach((version) => {
           addLevel(version.minSeason);
           (version.lens || []).forEach((card) => addLevel(card.minSeason));
+          (version.relationships || []).forEach((relation) => addLevel(relation.minSeason));
         });
       });
 
@@ -1108,7 +1138,7 @@
 
     function getCatalogSpoilerLevel(id) {
       if (cfg.gateMode !== "spoiler") return Infinity;
-      const item = cfg.items[id];
+      const item = getIndexedItem(id);
       if (!item) return 1;
       const limit = item.seasons?.length && getSyncSpoiler() ? getWatchedSpoilerLevel(item) : manualSpoilerValue;
       return getSpoilerOptions(item).find(option => option.value <= limit)?.value || 1;
@@ -1128,8 +1158,11 @@
         if (cfg.gateMode === "signal") applyFilters();
         else {
           renderCurrentView();
-          if (modalEntry && !isLocked(resolveEntry(modalEntry))) {
-            openModal(modalEntry, true, $("ch-modal").classList.contains("is-flipped"));
+          const modal = $("ch-modal");
+          if (modal.matches(".hidden, .is-closing")) return;
+          const entry = modalEntry && getEntries(activeItem).find(dossier => dossier.id === modalEntry.id);
+          if (entry && !isLocked(resolveEntry(entry))) {
+            openModal(entry, true, modal.classList.contains("is-flipped"));
           } else if (modalEntry || filmModalState) {
             closeModal(true);
           }
@@ -1236,9 +1269,9 @@
     const FOLLOW_STORAGE_KEY = "lore-clock:following";
 
     function getAllShowsMap() {
-      const map = {};
-      if (cfg.items && typeof cfg.items === "object") {
-        Object.entries(cfg.items).forEach(([k, v]) => {
+      const map = Object.create(null);
+      for (const source of [indexedItems, loadedItems]) {
+        Object.entries(source).forEach(([k, v]) => {
           if (v) map[v.id || k] = v;
         });
       }
@@ -1278,7 +1311,7 @@
 
     function getFollowingSet() {
       try {
-        const raw = localStorage.getItem(FOLLOW_STORAGE_KEY);
+        const raw = library.getItem(FOLLOW_STORAGE_KEY);
         const arr = raw ? JSON.parse(raw) : [];
         return new Set(Array.isArray(arr) ? arr : []);
       } catch {
@@ -1288,7 +1321,7 @@
 
     function saveFollowingSet(set) {
       try {
-        localStorage.setItem(FOLLOW_STORAGE_KEY, JSON.stringify(Array.from(set)));
+        library.setItem(FOLLOW_STORAGE_KEY, JSON.stringify(Array.from(set)));
       } catch {}
     }
 
@@ -1345,12 +1378,13 @@
           if (lensDossier) {
             openShowAndDossier(lensShow, lensDossier, lensVariant);
           } else if (lensSeason) {
-            loadItem(lensShow, false, lensShow !== activeItem?.id);
-            if (selectEpisodeSeason(Number(lensSeason)) && lensEpisode) {
-              const episode = $("ch-episodes").querySelector(`[data-episode-number="${CSS.escape(lensEpisode)}"]`);
-              episode?.scrollIntoView({ block: "nearest" });
-              episode?.focus({ preventScroll: true });
-            }
+            loadItem(lensShow, false, lensShow !== activeItem?.id, () => {
+              if (selectEpisodeSeason(Number(lensSeason)) && lensEpisode) {
+                const episode = $("ch-episodes").querySelector(`[data-episode-number="${CSS.escape(lensEpisode)}"]`);
+                episode?.scrollIntoView({ block: "nearest" });
+                episode?.focus({ preventScroll: true });
+              }
+            });
           }
         };
       });
@@ -1602,7 +1636,8 @@
     // Hub Switcher & Streaming Browse Directory
     let pickerMedium = "all";
     let pickerStatus = "all";
-    let pickerSort = "default";
+    let pickerSort = "asc";
+    const compareCatalogTitles = new Intl.Collator(undefined, { sensitivity: "base", numeric: true }).compare;
     let pickerQuery = "";
     let activeDirFolder = "all";
     let folderShelfView = false;
@@ -1616,7 +1651,7 @@
     }
 
     function getCatalogStatusInfo(c) {
-      const item = (cfg.items || {})[c.id];
+      const item = getIndexedItem(c.id);
       const now = Date.now();
       if (item && item.mode !== "archive") {
         const preset = (item.presets || {})[item.defaultPreset] || Object.values(item.presets || {})[0];
@@ -1645,12 +1680,15 @@
     }
 
     function getCatalogTrailer(c) {
-      const item = (cfg.items || {})[c.id];
+      const item = getIndexedItem(c.id);
       return c.trailerUrl || c.trailerId || (item && (item.trailerUrl || item.trailerId)) || null;
     }
 
     function openShowAndDossier(showId, cardId, variantId) {
-      loadItem(showId, false, hubHomeActive);
+      return loadItem(showId, false, hubHomeActive, () => showDossierAfterLoad(cardId, variantId));
+    }
+
+    function showDossierAfterLoad(cardId, variantId) {
       if ($("ch-picker-modal")) $("ch-picker-modal").classList.add("hidden");
       const target = getEntries(activeItem).find((x) => x.id === cardId);
       if (!target) return;
@@ -1670,6 +1708,8 @@
       if (idx !== -1) setActiveIndex(idx, false);
       openModal(target);
     }
+
+    let catalogItemAction;
 
     function buildShowTile(c) {
       const statusInfo = getCatalogStatusInfo(c);
@@ -1715,6 +1755,9 @@
           playTone(680, 0.06, "triangle", 0.04);
         }
       };
+
+      const extraAction = catalogItemAction?.(c);
+      if (extraAction) tile.querySelector(".show-tile-actions").append(extraAction);
 
       const coverEl = tile.querySelector(".show-tile-cover");
       coverEl.addEventListener("click", () => activate());
@@ -1845,23 +1888,18 @@
         }
       }
 
-      if (pickerSort === "asc") {
-        matches.sort((a, b) => a.title.localeCompare(b.title));
-      } else if (pickerSort === "desc") {
-        matches.sort((a, b) => b.title.localeCompare(a.title));
-      }
+      const direction = pickerSort === "desc" ? -1 : 1;
+      matches.sort((a, b) => direction * (compareCatalogTitles(a.title, b.title) || compareCatalogTitles(a.id, b.id)));
 
       renderSpotlightInto(spot, matches);
 
       let dossierMatches = [];
       let peopleMatches = [];
       if (q) {
-        Object.entries(cfg.items || {}).forEach(([showId, item]) => {
+        Object.entries(canFetchShow ? getAllShowsMap() : loadedItems).forEach(([showId, item]) => {
           const catEntry = (cfg.catalog || []).find((c) => c.id === showId);
           if (pickerMedium !== "all" && catEntry && catEntry.medium !== pickerMedium) return;
-          getEntries(item).forEach((raw) => {
-            const d = resolveEntry(raw);
-            if (isLocked(d)) return;
+          getSearchEntries(item).forEach((d) => {
             const hay = [d.title, d.subtitle, d.summary, getSector(d), d.categoryLabel]
               .filter(Boolean)
               .join(" ")
@@ -2073,8 +2111,68 @@
         }
       }
 
+      if (isHubHomeBody && !q) {
+        const inProgress = matches.filter(entry => !entry.isExternal)
+          .map(entry => getIndexedItem(entry.id)).filter(Boolean)
+          .map(item => [item, nextUnwatchedEpisode(item)]).filter(([, next]) => next).slice(0, 6);
+        if (inProgress.length) {
+          const lane = document.createElement("section");
+          lane.className = "picker-lane";
+          lane.innerHTML = '<div class="picker-lane-head"><h3 class="picker-lane-title">Continue watching</h3></div><div class="board-filters"></div>';
+          const actions = lane.lastElementChild;
+          for (const [item, next] of inProgress) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "util-btn";
+            button.textContent = item.title + " · " + next.code;
+            button.onclick = () => continueWatching(item, next);
+            actions.append(button);
+          }
+          body.append(lane);
+        }
+      }
+
       const showFolderShelves = activeDirFolder === "all" && folderShelfView && folders.length > 0 && !q;
-      const useSwimlanes = !q && pickerStatus === "all" && pickerSort === "default" && activeDirFolder === "all" && !activeCustomWatchlistId && !showFolderShelves;
+
+      if (isHubHomeBody && !q && pickerStatus === "all" && activeDirFolder === "all" && !activeWl && !showFolderShelves) {
+        const recents = getRecentDossiers().filter((r) => {
+          const item = getIndexedItem(r.showId);
+          if (!item) return false;
+          return getSearchEntries(item).some((entry) => entry.id === r.cardId);
+        }).slice(0, 4);
+
+        if (recents.length) {
+          const recentSec = document.createElement("section");
+          recentSec.className = "picker-lane continue-briefing-lane";
+          recentSec.innerHTML = `
+            <div class="picker-lane-head">
+              <h3 class="picker-lane-title">CONTINUE BRIEFING</h3>
+              <span class="mono-label picker-lane-count">${recents.length}</span>
+            </div>
+            <div class="continue-briefing-grid"></div>
+          `;
+          const cGrid = recentSec.querySelector(".continue-briefing-grid");
+          recents.forEach((r) => {
+            const card = document.createElement("button");
+            card.type = "button";
+            card.className = "recent-dossier-card";
+            const thumb = r.image
+              ? `<img src="${esc(r.image)}" alt="${esc(r.title)}" style="object-position:${esc(r.imagePos || "center 18%")}" loading="lazy" />`
+              : `<div class="recent-dossier-fallback mono-label">${esc(r.categoryLabel || r.showTitle)}</div>`;
+            card.innerHTML = `
+              <div class="recent-dossier-thumb">${thumb}</div>
+              <div class="recent-dossier-info">
+                <span class="recent-dossier-show">${esc(r.showTitle)} // ${esc(r.categoryLabel)}</span>
+                <span class="recent-dossier-title">${esc(r.title)}</span>
+                <span class="recent-dossier-sub">${esc(r.subtitle)}</span>
+              </div>
+            `;
+            card.addEventListener("click", () => openShowAndDossier(r.showId, r.cardId));
+            cGrid.appendChild(card);
+          });
+          body.appendChild(recentSec);
+        }
+      }
 
       if (showFolderShelves) {
         const assignedIds = new Set();
@@ -2138,72 +2236,6 @@
           });
           body.appendChild(shelf);
         }
-      } else if (useSwimlanes) {
-        if (isHubHomeBody) {
-          const recents = getRecentDossiers().filter((r) => {
-            const item = (cfg.items || {})[r.showId];
-            if (!item) return false;
-            const entry = getEntries(item).find((x) => x.id === r.cardId);
-            return entry && !isLocked(resolveEntry(entry));
-          }).slice(0, 4);
-
-          if (recents.length) {
-            const recentSec = document.createElement("section");
-            recentSec.className = "picker-lane continue-briefing-lane";
-            recentSec.innerHTML = `
-              <div class="picker-lane-head">
-                <h3 class="picker-lane-title">CONTINUE BRIEFING</h3>
-                <span class="mono-label picker-lane-count">${recents.length}</span>
-              </div>
-              <div class="continue-briefing-grid"></div>
-            `;
-            const cGrid = recentSec.querySelector(".continue-briefing-grid");
-            recents.forEach((r) => {
-              const card = document.createElement("button");
-              card.type = "button";
-              card.className = "recent-dossier-card";
-              const thumb = r.image
-                ? `<img src="${esc(r.image)}" alt="${esc(r.title)}" style="object-position:${esc(r.imagePos || "center 18%")}" loading="lazy" />`
-                : `<div class="recent-dossier-fallback mono-label">${esc(r.categoryLabel || r.showTitle)}</div>`;
-              card.innerHTML = `
-                <div class="recent-dossier-thumb">${thumb}</div>
-                <div class="recent-dossier-info">
-                  <span class="recent-dossier-show">${esc(r.showTitle)} // ${esc(r.categoryLabel)}</span>
-                  <span class="recent-dossier-title">${esc(r.title)}</span>
-                  <span class="recent-dossier-sub">${esc(r.subtitle)}</span>
-                </div>
-              `;
-              card.addEventListener("click", () => openShowAndDossier(r.showId, r.cardId));
-              cGrid.appendChild(card);
-            });
-            body.appendChild(recentSec);
-          }
-        }
-
-        const watchlistSet = getWatchlistSet();
-        const watchlistMatches = matches.filter((c) => watchlistSet.has(c.id));
-        const countdowns = matches.filter((c) => getCatalogStatusInfo(c).kind === "countdown");
-        const archives = matches.filter((c) => getCatalogStatusInfo(c).kind !== "countdown");
-
-        const renderLane = (heading, list) => {
-          if (!list.length) return;
-          const section = document.createElement("section");
-          section.className = "picker-lane";
-          section.innerHTML = `
-            <div class="picker-lane-head">
-              <h3 class="picker-lane-title">${heading}</h3>
-              <span class="mono-label picker-lane-count">${list.length}</span>
-            </div>
-            <div class="show-grid"></div>
-          `;
-          const grid = section.querySelector(".show-grid");
-          list.forEach((c) => grid.appendChild(buildShowTile(c)));
-          body.appendChild(section);
-        };
-
-        if (isHubHomeBody && watchlistMatches.length) renderLane("YOUR WATCHLIST", watchlistMatches);
-        renderLane("LIVE COUNTDOWNS", countdowns);
-        renderLane("COMPLETE ARCHIVES & STANDALONE", archives);
       } else if (matches.length) {
         const grid = document.createElement("div");
         grid.className = "show-grid";
@@ -2359,8 +2391,9 @@
     }
 
     let hubHomeActive = false;
-    function enterHubHome(pushHistory = true) {
+    function enterHubHome(pushHistory = true, preserveRoute = false) {
       if (cfg.showHubBar === false) return;
+      cancelArchiveRequest();
       closeModal(true);
       if (boardFullscreen) setBoardFullscreen(false);
       hubHomeActive = true;
@@ -2376,7 +2409,7 @@
       if ($("ch-parent-series-wrap")) $("ch-parent-series-wrap").classList.add("hidden");
       if ($("ch-open-about")) $("ch-open-about").classList.remove("hidden");
       document.title = cfg.hubTitle || `${cfg.hubLogo || "CLOCK-HUB"} // ${cfg.hubTag || "DIRECTORY"}`;
-      if (cfg.queryParam) {
+      if (cfg.queryParam && !preserveRoute) {
         try {
           const u = new URL(window.location.href);
           u.searchParams.delete(cfg.queryParam);
@@ -2502,7 +2535,10 @@
       if ($("ch-open-about")) $("ch-open-about").addEventListener("click", openAbout);
       if ($("ch-hub-home-btn")) {
         $("ch-hub-home-btn").addEventListener("click", () => {
-          if (!hubHomeActive) { enterHubHome(true); playTone(520, 0.05, "triangle", 0.04); }
+          if (!hubHomeActive || (canFetchShow && !$("ch-archive-status").hidden)) {
+            enterHubHome(true);
+            playTone(520, 0.05, "triangle", 0.04);
+          }
         });
       }
       if ($("ch-hub-back-btn")) {
@@ -2800,7 +2836,7 @@
       $("ch-board-filter-context").classList.toggle("hidden", !hasContext);
     }
 
-    function applyFilters() {
+    function applyFilters(preferredId) {
       syncFilterControls();
       const q = searchQuery.trim().toLowerCase();
       const pins = getPinnedSet();
@@ -2813,10 +2849,10 @@
         const mSec = currentSector === "all" || getFilterSectors(d).includes(currentSector) || Boolean(matchVariantEra);
         const mSig = cfg.gateMode === "signal" ? (d.signalLevel || 1) >= gateValue : true;
         const mPin = !pinnedOnly || pins.has(d.id);
-        const mQ = !q || d.title.toLowerCase().includes(q) || d.subtitle.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q) || getSector(d).toLowerCase().includes(q);
+        const mQ = !q || d.title.toLowerCase().includes(q) || (d.subtitle || "").toLowerCase().includes(q) || (d.summary || "").toLowerCase().includes(q) || getSector(d).toLowerCase().includes(q);
         return mCat && mSec && mSig && mPin && mQ;
       });
-      activeIndex = 0;
+      activeIndex = preferredId ? Math.max(0, filteredEntries.findIndex(entry => entry.id === preferredId)) : 0;
       renderCurrentView();
     }
 
@@ -2921,6 +2957,31 @@
       container.append(button);
     }
 
+    function nextUnwatchedEpisode(item) {
+      const watched = getWatchedEpisodesSet(item.id);
+      if (!watched.size) return null;
+      const sequence = [...(item.seasons || [])].sort((a, b) => (a.season || a.number || 1) - (b.season || b.number || 1))
+        .flatMap(season => (season.episodes || []).map((episode, index) => {
+          const number = season.season || season.number || 1;
+          return { episode, season: number, code: episode.code || `S${pad2(number)}E${pad2(episode.episode || episode.number || index + 1)}` };
+        }));
+      const lastWatched = sequence.findLastIndex(entry => watched.has(entry.code));
+      if (lastWatched === -1) return null;
+      const next = sequence[lastWatched + 1];
+      return next && (!next.episode.airdate || Date.parse(next.episode.airdate) <= Date.now()) ? next : null;
+    }
+
+    function continueWatching(item, next) {
+      const open = () => {
+        selectEpisodeSeason(next.season);
+        const row = $("ch-ep-list")?.querySelector(`[data-episode-code="${CSS.escape(next.code)}"]`);
+        row?.querySelector(".ep-watch-btn")?.focus({ preventScroll: true });
+        row?.scrollIntoView({ block: "nearest" });
+      };
+      if (activeItem?.id === item.id && !hubHomeActive) open();
+      else loadItem(item.id, false, hubHomeActive, open);
+    }
+
     function renderEpisodes() {
       const container = $("ch-episodes");
       if (!container || !activeItem) return;
@@ -2938,6 +2999,7 @@
       const episodes = Array.isArray(currentSeasonObj.episodes) ? currentSeasonObj.episodes : [];
       const watchedSet = getWatchedEpisodesSet(activeItem.id);
       const syncOn = getSyncSpoiler();
+      const next = nextUnwatchedEpisode(activeItem);
 
       const watchedInSeason = episodes.filter((ep, i) => {
         const epNum = ep.episode || ep.number || (i + 1);
@@ -2964,10 +3026,12 @@
           </div>
           <button type="button" class="util-btn ep-sync-btn${syncOn ? " active" : ""}" id="ch-ep-sync" aria-pressed="${syncOn}" title="Automatically adjust Spoiler Guard to your highest watched season">SYNC SPOILER GUARD</button>
         </div>
+        ${next ? `<button type="button" class="util-btn" id="ch-continue-watching">Continue watching · ${esc(next.code)}</button>` : ""}
         <div class="ep-list" id="ch-ep-list"></div>
         <div class="ep-footer mono-label">Episode schedule metadata via TVMaze (CC BY-SA 4.0)</div>
       `;
 
+      container.querySelector("#ch-continue-watching")?.addEventListener("click", () => continueWatching(activeItem, next));
       container.querySelectorAll(".ep-season-tab").forEach((btn) => {
         btn.addEventListener("click", () => {
           activeSeasonNum = Number(btn.dataset.season);
@@ -3077,6 +3141,7 @@
           card.querySelector(".ep-card-head").append(label);
         }
 
+        card.dataset.episodeCode = code;
         card.querySelector(".ep-watch-btn").addEventListener("click", () => {
           const set = getWatchedEpisodesSet(activeItem.id);
           if (set.has(code)) set.delete(code);
@@ -3585,6 +3650,7 @@
         const isPinned = pins.has(d.id);
         const card = document.createElement("article");
         card.className = `dossier-card${locked ? " is-spoiled" : ""}`;
+        if (!locked) card.dataset.dossierId = raw.id;
         card.dataset.accent = d.accent;
         card.setAttribute("tabindex", "0");
         const lockHtml = locked ? `<div class="spoiler-lock"><span>[REDACTED // ${spoilerRequirement(d.minSeason).toUpperCase()} SPOILER]</span><small>Raise Spoiler Guard to unlock</small></div>` : "";
@@ -3608,7 +3674,7 @@
           </div>
           <div class="card-body">
             <div><h2 class="card-title">${d.title}</h2><p class="card-subtitle">${d.subtitle}</p></div>
-            <div class="card-badges"><span class="meta-badge">${getSector(d)}</span><span class="meta-badge">${d.status}</span></div>
+            <div class="card-badges">${[getSector(d), d.status].filter(Boolean).map(value => `<span class="meta-badge">${esc(value)}</span>`).join("")}</div>
             <p class="card-summary">${d.summary}</p>
             ${!locked && hasCardIntel(d) ? `<div class="card-intel"><span class="intel-label">${esc(d.intelLabel)}</span><span class="intel-value">${esc(d.intelValue)}</span></div>` : ""}
           </div>
@@ -3632,7 +3698,7 @@
         track.appendChild(card);
         const dot = document.createElement("button"); dot.className = "dot-btn";
         dot.setAttribute("aria-label", `Focus ${d.title}`);
-        dot.setAttribute("data-tooltip", `${d.title} // ${d.status}`);
+        dot.setAttribute("data-tooltip", [d.title, d.status].filter(Boolean).join(" // "));
         dot.addEventListener("click", () => setActiveIndex(idx));
         dots.appendChild(dot);
       });
@@ -3649,6 +3715,7 @@
         const svg = getIcon(d.iconKey);
         const locked = isLocked(d);
         const row = document.createElement("div"); row.className = "timeline-item"; row.dataset.accent = d.accent;
+        if (!locked) row.dataset.dossierId = raw.id;
         const imgPosStyle = d.imagePos ? ` style="object-position:${d.imagePos}"` : ` style="object-position:center top"`;
         const imgHtml = d.image && !locked ? `<img src="${d.image}" alt="${d.title}" loading="lazy"${imgPosStyle} onerror="this.style.display='none'" />` : "";
         row.innerHTML = `
@@ -4238,7 +4305,7 @@
       svgEl.innerHTML = "";
       hoveredBoardIdx = null;
 
-      const entries = filteredEntries.map(resolveEntry);
+      const entries = filteredEntries.map(entry => resolveEntry(entry));
       const neighbors = new Set(boardNeighbors || []);
       const byId = new Map(entries.map(entry => [entry.id, entry]));
       if (boardNeighbors) entries.filter(entry => !isLocked(entry)).forEach(entry => {
@@ -4252,7 +4319,7 @@
       const visibleNode = entry => !boardNeighbors || (!isLocked(entry) && neighbors.has(entry.id));
       const neighborsButton = $("ch-board-neighbors");
       neighborsButton.disabled = !boardNeighbors && !entries.some(entry => !isLocked(entry));
-      neighborsButton.textContent = boardNeighbors ? "Show full board" : "Connections only";
+      neighborsButton.textContent = boardNeighbors ? "Show full board · C" : "Connections only · C";
       neighborsButton.setAttribute("aria-pressed", String(Boolean(boardNeighbors)));
       const nodeCount = `${pad2(entries.filter(visibleNode).length)} NODES`;
       $("ch-counter").textContent = nodeCount;
@@ -4840,7 +4907,7 @@
 
       const castList = Array.isArray(activeItem?.credits?.cast) ? activeItem.credits.cast : [];
       modalCastMatches = castList
-        .filter((credit) => credit?.dossierId === raw.id)
+        .filter((credit) => credit?.dossierId === raw.id && creditIsVisible(activeItem, credit))
         .map((credit) => ({ credit, person: peopleMap[credit.personId] }))
         .filter(({ person }) => person);
       activeFlipCastIdx = 0;
@@ -4863,7 +4930,7 @@
       if (modalCardEl) modalCardEl.classList.toggle("has-cast-flip", modalCastMatches.length > 0);
       const mImg = $("ch-m-img");
       function syncModalOrientation() {
-        const isPortrait = mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92;
+        const isPortrait = d.type === "character" || (mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92);
         if (modalCardEl) modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
         if (flipInnerEl) flipInnerEl.classList.toggle("is-portrait-modal", isPortrait);
       }
@@ -4874,7 +4941,7 @@
         mImg.style.objectPosition = d.imagePos || "center top";
         mImg.style.display = "block";
         mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); if (flipInnerEl) flipInnerEl.classList.remove("is-portrait-modal"); };
-        if (mImg.complete && mImg.naturalWidth) syncModalOrientation();
+        syncModalOrientation();
       } else {
         mImg.style.display = "none";
         if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal");
@@ -4882,7 +4949,7 @@
       }
       $("ch-m-cat").textContent = d.categoryLabel; $("ch-m-date").textContent = d.timelineDate;
       $("ch-m-title").textContent = d.title; $("ch-m-sub").textContent = d.subtitle;
-      $("ch-m-sector").textContent = getSector(d); $("ch-m-status").textContent = d.status;
+      $("ch-m-sector").textContent = getSector(d); $("ch-m-status").textContent = d.status || "";
       $("ch-m-brief").textContent = d.briefing || d.summary;
       setDrawerIntel(d.intelLabel, d.intelValue, !isLocked(d) && hasCardIntel(d));
 
@@ -5161,6 +5228,7 @@
     function closeModal(immediate = false) {
       const modalEl = $("ch-modal");
       const boardEl = $("ch-board");
+      modalEntry = null;
       filmModalState = null;
       modalCastMatches = [];
       activeFlipCastIdx = 0;
@@ -5211,8 +5279,8 @@
       let next = activeIndex + delta;
       for (let i = 0; i < filteredEntries.length; i++) {
         const candIdx = ((next % filteredEntries.length) + filteredEntries.length) % filteredEntries.length;
-        if (!isLocked(resolveEntry(filteredEntries[candIdx])) &&
-            !$("ch-board-nodes").querySelector(`[data-id="${CSS.escape(filteredEntries[candIdx].id)}"][hidden]`)) {
+        const candidate = filteredEntries[candIdx];
+        if (viewMode === "board" ? canSelectBoardEntry(candidate) : !isLocked(resolveEntry(candidate))) {
           if (viewMode === "board") activeIndex = candIdx;
           else setActiveIndex(candIdx);
           openModal(filteredEntries[candIdx], true);
@@ -5366,7 +5434,8 @@
         return;
       }
       sel.innerHTML = unlocked.map((x) => `<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.categoryLabel || "")})</option>`).join("");
-      const firstConnId = (modalEntry.connections || []).find((cid) => unlocked.some((x) => x.id === cid));
+      const firstConnId = (modalEntry.connections || []).find((cid) =>
+        unlocked.some((entry) => entry.id === cid && !isLocked(connectionDetails(modalEntry, resolveEntry(entry)))));
       sel.value = firstConnId || unlocked[0].id;
 
       const updateCompare = () => {
@@ -5393,7 +5462,7 @@
       const modal = $("ch-quiz-modal");
       const body = $("ch-quiz-body");
       if (!modal || !body) return;
-      const pool = getEntries(activeItem).map(resolveEntry).filter((d) => !isLocked(d) && (d.summary || d.intelValue));
+      const pool = getEntries(activeItem).map(entry => resolveEntry(entry)).filter((d) => !isLocked(d) && (d.summary || d.intelValue));
       if (pool.length < 2) {
         body.innerHTML = `<p class="mono-label">NEED AT LEAST 2 UNLOCKED DOSSIERS TO GENERATE QUIZ.</p>`;
         modal.classList.remove("hidden");
@@ -5536,10 +5605,8 @@
         }
       });
 
-      Object.entries(cfg.items || {}).forEach(([showId, item]) => {
-        getEntries(item).forEach((raw) => {
-          const d = resolveEntry(raw);
-          if (isLocked(d)) return;
+      Object.entries(canFetchShow ? getAllShowsMap() : loadedItems).forEach(([showId, item]) => {
+        getSearchEntries(item).forEach((d) => {
           const hay = `${d.title} ${d.subtitle || ""} ${d.categoryLabel || ""} ${item.title}`.toLowerCase();
           if (!q || hay.includes(q)) {
             out.push({
@@ -5744,12 +5811,17 @@
       }
     }
 
+    function canSelectBoardEntry(entry) {
+      return !isLocked(resolveEntry(entry)) &&
+        Boolean($("ch-board-nodes").querySelector(`.board-node[data-id="${CSS.escape(entry.id)}"]:not([hidden])`));
+    }
+
     function stepBoardSelection(delta) {
       if (!filteredEntries.length) return;
       let next = activeIndex + delta;
       for (let i = 0; i < filteredEntries.length; i++) {
         const candIdx = ((next % filteredEntries.length) + filteredEntries.length) % filteredEntries.length;
-        if (!isLocked(resolveEntry(filteredEntries[candIdx]))) {
+        if (canSelectBoardEntry(filteredEntries[candIdx])) {
           activeIndex = candIdx;
           focusBoardNode(filteredEntries[candIdx].id, true);
           syncSelectedBoardNode();
@@ -5767,7 +5839,7 @@
       const step = toEnd ? -1 : 1;
       for (let i = 0; i < filteredEntries.length; i++) {
         const candIdx = start + i * step;
-        if (!isLocked(resolveEntry(filteredEntries[candIdx]))) {
+        if (canSelectBoardEntry(filteredEntries[candIdx])) {
           activeIndex = candIdx;
           focusBoardNode(filteredEntries[candIdx].id, true);
           syncSelectedBoardNode();
@@ -5845,13 +5917,15 @@
       return true;
     }
 
-    document.addEventListener("clockhub:open-season", (event) => {
-      const season = Number(event.detail?.season);
+    function openArchiveSeason(season) {
       if (!selectEpisodeSeason(season)) return;
       const url = new URL(location.href);
       url.searchParams.set("season", String(season));
       history.replaceState(history.state, "", url);
       $("ch-episodes").querySelector(".ep-season-tab.active")?.focus({ preventScroll: true });
+    }
+    document.addEventListener("clockhub:open-season", (event) => {
+      if (!archivePending) openArchiveSeason(Number(event.detail?.season));
     });
 
     $("ch-view-carousel").addEventListener("click", () => setViewMode("carousel"));
@@ -5978,6 +6052,15 @@
       }
 
       const lowerKey = e.key.toLowerCase();
+      if (viewMode === "board" && lowerKey === "c" && !modalVisible && !e.repeat && !e.shiftKey &&
+          !e.defaultPrevented && !e.target.isContentEditable && !document.querySelector("dialog[open]")) {
+        const neighborsButton = $("ch-board-neighbors");
+        if (!neighborsButton.disabled && neighborsButton.getClientRects().length) {
+          e.preventDefault();
+          neighborsButton.click();
+        }
+        return;
+      }
       if (lowerKey === "p" && !e.repeat && !e.defaultPrevented && !e.target.isContentEditable &&
           activeItem) {
         if (e.shiftKey && viewMode === "board") {
@@ -6150,11 +6233,75 @@
     resizeCanvas(); initParticles(); animateCanvas();
     window.addEventListener("resize", () => { resizeCanvas(); initParticles(); });
 
-    function loadItem(itemId, preserveCardParam = false, pushHistory = false) {
+    function cancelArchiveRequest() {
+      archiveRequest += 1;
+      archivePending = false;
+      if (canFetchShow) setArchiveStatus("");
+    }
+
+    function setArchiveStatus(message, retry) {
+      const status = $("ch-archive-status");
+      const button = $("ch-archive-retry");
+      status.hidden = !message;
+      $("ch-archive-status-text").textContent = message;
+      $("ch-archive-announcement").textContent = message;
+      button.hidden = !retry;
+      button.onclick = retry || null;
+    }
+
+    function fetchArchive(itemId) {
+      if (pendingItems.has(itemId)) return pendingItems.get(itemId);
+      const request = Promise.resolve()
+        .then(() => cfg.dataSource.fetchShow(itemId))
+        .then(item => {
+          if (item?.id !== itemId || !Array.isArray(item.categories)) return null;
+          Object.defineProperty(loadedItems, itemId, { value: item, writable: true, enumerable: true, configurable: true });
+          return item;
+        })
+        .catch(() => null)
+        .finally(() => pendingItems.delete(itemId));
+      pendingItems.set(itemId, request);
+      return request;
+    }
+
+    function loadItem(itemId, preserveCardParam = false, pushHistory = false, afterLoad) {
+      cancelArchiveRequest();
+      const item = Object.hasOwn(loadedItems, itemId) ? loadedItems[itemId] : null;
+      const activate = (loadedItem, focusTitle = false) => {
+        if (!loadedItem) return false;
+        activateItem(loadedItem, preserveCardParam, pushHistory);
+        if (focusTitle) $("ch-title").focus({ preventScroll: true });
+        afterLoad?.();
+        return true;
+      };
+      if (item) return activate(item);
+      if (!canFetchShow) return activate(loadedItems[cfg.defaultItem] || Object.values(loadedItems)[0]);
+
+      const request = archiveRequest;
+      const title = getIndexedItem(itemId)?.title || (cfg.catalog || []).find(entry => entry.id === itemId)?.title;
+      archivePending = true;
+      setArchiveStatus(title ? `Loading ${title}…` : "Loading archive…");
+      return fetchArchive(itemId).then(loadedItem => {
+        if (request !== archiveRequest) return false;
+        archivePending = false;
+        if (!loadedItem) {
+          setArchiveStatus(title ? `Could not load ${title}.` : "Could not load this archive.",
+            () => loadItem(itemId, preserveCardParam, pushHistory, afterLoad));
+          return false;
+        }
+        setArchiveStatus("");
+        return activate(loadedItem, true);
+      });
+    }
+
+    function openArchive(itemId, { season, replaceHistory = false } = {}) {
+      return loadItem(itemId, false, !replaceHistory, season ? () => openArchiveSeason(Number(season)) : undefined);
+    }
+
+    function activateItem(item, preserveCardParam, pushHistory) {
       if (hubHomeActive) syncViewMode("carousel");
       exitHubHome();
       closeModal(true);
-      const item = cfg.items[itemId] || cfg.items[cfg.defaultItem] || Object.values(cfg.items)[0];
       activeItem = item;
       localStorage.setItem(`${prefix}_active`, item.id);
       if (cfg.queryParam) {
@@ -6192,28 +6339,7 @@
       $("ch-eyebrow").textContent = item.eyebrow || "";
       $("ch-title").innerHTML = `<span class="title-left">${item.titleLeft || item.title}</span><span class="title-right">${item.titleRight || ""}</span>`;
       $("ch-subtitle").textContent = item.subtitle || "";
-      const synopsisWrap = $("ch-synopsis-wrap");
-      const synopsisText = $("ch-synopsis-text");
-      const synopsisLabel = $("ch-synopsis-label");
-      if (synopsisWrap && synopsisText) {
-        const syn = (item.synopsis || "").trim();
-        if (syn) {
-          if (synopsisLabel) {
-            synopsisLabel.textContent =
-              item.synopsisLabel ||
-              (item.medium === "film"
-                ? "FILM SYNOPSIS"
-                : item.medium === "universe"
-                  ? "UNIVERSE SYNOPSIS"
-                  : "SERIES SYNOPSIS");
-          }
-          synopsisText.textContent = syn;
-          synopsisWrap.classList.remove("hidden");
-        } else {
-          synopsisText.textContent = "";
-          synopsisWrap.classList.add("hidden");
-        }
-      }
+      syncArchiveSynopsis(item);
       $("ch-meter-label").textContent = item.meterLabel || "PROGRESSION";
 
       const parentWrap = $("ch-parent-series-wrap");
@@ -6314,17 +6440,24 @@
       }
     }
 
+    function loadArchiveRoute(itemId, params) {
+      const cardId = params.get("card");
+      return loadItem(itemId, Boolean(cardId), false, () => {
+        if (!cardId) openViewingRoute(params);
+        openCardFromUrl(cardId);
+      });
+    }
+
     window.addEventListener("popstate", () => {
       if (cfg.showHubBar === false) return;
       const p = new URLSearchParams(window.location.search);
       const showParam = cfg.queryParam ? p.get(cfg.queryParam) : null;
-      const cardParam = p.get("card");
       if (!showParam && cfg.hubHome !== false) {
         enterHubHome(false);
       } else if (showParam) {
-        loadItem(showParam, Boolean(cardParam), false);
-        if (!cardParam && (p.get('season') || p.get('view') === 'episodes')) openViewingRoute(p);
-        openCardFromUrl(cardParam);
+        loadArchiveRoute(showParam, p);
+      } else {
+        cancelArchiveRequest();
       }
     });
 
@@ -6354,16 +6487,90 @@
 
     const params = new URLSearchParams(window.location.search);
     const paramShow = cfg.queryParam ? params.get(cfg.queryParam) : null;
-    const initialCard = params.get("card");
     if (cfg.showHubBar !== false && cfg.hubHome !== false && !paramShow) {
       enterHubHome(false);
     } else {
       const initial = paramShow || localStorage.getItem(`${prefix}_active`) || cfg.defaultItem;
-      loadItem(initial, Boolean(initialCard), false);
-      if (!initialCard) openViewingRoute(params);
-      openCardFromUrl(initialCard);
+      if (canFetchShow && cfg.hubHome !== false && !Object.hasOwn(loadedItems, initial)) {
+        enterHubHome(false, true);
+      }
+      loadArchiveRoute(initial, params);
     }
-    return { getCatalogSpoilerLevel };
+    function syncArchiveSynopsis(item) {
+      const synopsisWrap = $("ch-synopsis-wrap");
+      const synopsisText = $("ch-synopsis-text");
+      const synopsisLabel = $("ch-synopsis-label");
+      if (synopsisWrap && synopsisText) {
+        const syn = (item.synopsis || "").trim();
+        if (syn) {
+          if (synopsisLabel) {
+            synopsisLabel.textContent =
+              item.synopsisLabel ||
+              (item.medium === "film"
+                ? "FILM SYNOPSIS"
+                : item.medium === "universe"
+                  ? "UNIVERSE SYNOPSIS"
+                  : "SERIES SYNOPSIS");
+          }
+          synopsisText.textContent = syn;
+          synopsisWrap.classList.remove("hidden");
+        } else {
+          synopsisText.textContent = "";
+          synopsisWrap.classList.add("hidden");
+        }
+      }
+    }
+
+    function refreshArchive(item, people = []) {
+      loadedItems[item.id] = item;
+      for (const person of people) {
+        if (!person?.id || peopleMap[person.id]) continue;
+        peopleMap[person.id] = person;
+        peopleList.push(person);
+      }
+      const tile = cfg.catalog?.find(entry => entry.id === item.id);
+      if (tile) {
+        tile.coverImage = item.coverImage || tile.coverImage;
+        tile.overviewSynopsis = item.overviewSynopsis || tile.overviewSynopsis;
+      }
+      if (hubHomeActive) renderDirectory();
+      if (activeItem?.id !== item.id || hubHomeActive) return;
+      const focusedId = filteredEntries[activeIndex]?.id;
+      const openId = modalEntry?.id;
+      activeItem = item;
+      syncArchiveSynopsis(item);
+      $("ch-btn-credits")?.classList.toggle("hidden", !hasCredits(item));
+      if (item.seasons?.length) $("ch-view-episodes")?.classList.remove("hidden");
+      refreshSpoilerGuard(item);
+      applyFilters(focusedId);
+      if (!openId) return;
+      const entry = getEntries(item).find(dossier => dossier.id === openId);
+      if (entry && !isLocked(resolveEntry(entry))) openModal(entry, true);
+      else closeModal(true);
+    }
+
+    function setCatalogItemAction(factory) {
+      catalogItemAction = factory;
+      renderDirectory();
+    }
+
+    function refreshLibrary() {
+      if (!getCustomWatchlists().some(list => list.id === activeCustomWatchlistId)) activeCustomWatchlistId = null;
+      if (hubHomeActive || !$("ch-picker-modal")?.classList.contains("hidden")) renderDirectory();
+      if (!activeItem || hubHomeActive) return;
+      const focused = filteredEntries[activeIndex]?.id;
+      updatePinnedCount();
+      updateHeaderWatchlistBtn(activeItem.id);
+      if (modalEntry && !$("ch-modal").classList.contains("hidden")) {
+        const pinned = getPinnedSet().has(modalEntry.id);
+        $("ch-m-pin").setAttribute("aria-pressed", String(pinned));
+        $("ch-m-pin").textContent = pinned ? "★ PINNED" : "★ PIN";
+      }
+      if (getSyncSpoiler() && activeItem.seasons?.length) syncSpoilerFromWatched();
+      applyFilters(focused);
+    }
+
+    return { getCatalogSpoilerLevel, openArchive, refreshArchive, setCatalogItemAction, refreshLibrary };
   }
 
   window.ClockHub = { init };
