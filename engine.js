@@ -4930,7 +4930,7 @@
       if (modalCardEl) modalCardEl.classList.toggle("has-cast-flip", modalCastMatches.length > 0);
       const mImg = $("ch-m-img");
       function syncModalOrientation() {
-        const isPortrait = mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92;
+        const isPortrait = d.type === "character" || (mImg.naturalWidth > 0 && mImg.naturalHeight >= mImg.naturalWidth * 0.92);
         if (modalCardEl) modalCardEl.classList.toggle("is-portrait-modal", isPortrait);
         if (flipInnerEl) flipInnerEl.classList.toggle("is-portrait-modal", isPortrait);
       }
@@ -4941,7 +4941,7 @@
         mImg.style.objectPosition = d.imagePos || "center top";
         mImg.style.display = "block";
         mImg.onerror = () => { mImg.style.display = "none"; if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal"); if (flipInnerEl) flipInnerEl.classList.remove("is-portrait-modal"); };
-        if (mImg.complete && mImg.naturalWidth) syncModalOrientation();
+        syncModalOrientation();
       } else {
         mImg.style.display = "none";
         if (modalCardEl) modalCardEl.classList.remove("is-portrait-modal");
