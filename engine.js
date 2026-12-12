@@ -1076,6 +1076,7 @@
         [entry, ...(entry.variants || [])].forEach((version) => {
           addLevel(version.minSeason);
           (version.lens || []).forEach((card) => addLevel(card.minSeason));
+          (version.relationships || []).forEach((relation) => addLevel(relation.minSeason));
         });
       });
 
@@ -5433,7 +5434,8 @@
         return;
       }
       sel.innerHTML = unlocked.map((x) => `<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.categoryLabel || "")})</option>`).join("");
-      const firstConnId = (modalEntry.connections || []).find((cid) => unlocked.some((x) => x.id === cid));
+      const firstConnId = (modalEntry.connections || []).find((cid) =>
+        unlocked.some((entry) => entry.id === cid && !isLocked(connectionDetails(modalEntry, resolveEntry(entry)))));
       sel.value = firstConnId || unlocked[0].id;
 
       const updateCompare = () => {
