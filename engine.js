@@ -83,8 +83,7 @@
                       <button class="util-btn" data-status="archive">ARCHIVES</button>
                     </div>
                     <div class="view-toggle" id="ch-home-sort-group" role="group" aria-label="Sort order">
-                      <button class="util-btn active" data-sort="default">DEFAULT</button>
-                      <button class="util-btn" data-sort="asc">A &#8594; Z</button>
+                      <button class="util-btn active" data-sort="asc">A &#8594; Z</button>
                       <button class="util-btn" data-sort="desc">Z &#8594; A</button>
                     </div>
                   </div>
@@ -288,8 +287,7 @@
                       <button class="util-btn" data-status="archive">ARCHIVES</button>
                     </div>
                     <div class="view-toggle" id="ch-picker-sort-group" role="group" aria-label="Sort order">
-                      <button class="util-btn active" data-sort="default">DEFAULT</button>
-                      <button class="util-btn" data-sort="asc">A &#8594; Z</button>
+                      <button class="util-btn active" data-sort="asc">A &#8594; Z</button>
                       <button class="util-btn" data-sort="desc">Z &#8594; A</button>
                     </div>
                   </div>
@@ -1637,7 +1635,8 @@
     // Hub Switcher & Streaming Browse Directory
     let pickerMedium = "all";
     let pickerStatus = "all";
-    let pickerSort = "default";
+    let pickerSort = "asc";
+    const compareCatalogTitles = new Intl.Collator(undefined, { sensitivity: "base", numeric: true }).compare;
     let pickerQuery = "";
     let activeDirFolder = "all";
     let folderShelfView = false;
@@ -1888,11 +1887,8 @@
         }
       }
 
-      if (pickerSort === "asc") {
-        matches.sort((a, b) => a.title.localeCompare(b.title));
-      } else if (pickerSort === "desc") {
-        matches.sort((a, b) => b.title.localeCompare(a.title));
-      }
+      const direction = pickerSort === "desc" ? -1 : 1;
+      matches.sort((a, b) => direction * (compareCatalogTitles(a.title, b.title) || compareCatalogTitles(a.id, b.id)));
 
       renderSpotlightInto(spot, matches);
 
@@ -2136,7 +2132,46 @@
       }
 
       const showFolderShelves = activeDirFolder === "all" && folderShelfView && folders.length > 0 && !q;
-      const useSwimlanes = !q && pickerStatus === "all" && pickerSort === "default" && activeDirFolder === "all" && !activeCustomWatchlistId && !showFolderShelves;
+
+      if (isHubHomeBody && !q && pickerStatus === "all" && activeDirFolder === "all" && !activeWl && !showFolderShelves) {
+        const recents = getRecentDossiers().filter((r) => {
+          const item = getIndexedItem(r.showId);
+          if (!item) return false;
+          return getSearchEntries(item).some((entry) => entry.id === r.cardId);
+        }).slice(0, 4);
+
+        if (recents.length) {
+          const recentSec = document.createElement("section");
+          recentSec.className = "picker-lane continue-briefing-lane";
+          recentSec.innerHTML = `
+            <div class="picker-lane-head">
+              <h3 class="picker-lane-title">CONTINUE BRIEFING</h3>
+              <span class="mono-label picker-lane-count">${recents.length}</span>
+            </div>
+            <div class="continue-briefing-grid"></div>
+          `;
+          const cGrid = recentSec.querySelector(".continue-briefing-grid");
+          recents.forEach((r) => {
+            const card = document.createElement("button");
+            card.type = "button";
+            card.className = "recent-dossier-card";
+            const thumb = r.image
+              ? `<img src="${esc(r.image)}" alt="${esc(r.title)}" style="object-position:${esc(r.imagePos || "center 18%")}" loading="lazy" />`
+              : `<div class="recent-dossier-fallback mono-label">${esc(r.categoryLabel || r.showTitle)}</div>`;
+            card.innerHTML = `
+              <div class="recent-dossier-thumb">${thumb}</div>
+              <div class="recent-dossier-info">
+                <span class="recent-dossier-show">${esc(r.showTitle)} // ${esc(r.categoryLabel)}</span>
+                <span class="recent-dossier-title">${esc(r.title)}</span>
+                <span class="recent-dossier-sub">${esc(r.subtitle)}</span>
+              </div>
+            `;
+            card.addEventListener("click", () => openShowAndDossier(r.showId, r.cardId));
+            cGrid.appendChild(card);
+          });
+          body.appendChild(recentSec);
+        }
+      }
 
       if (showFolderShelves) {
         const assignedIds = new Set();
@@ -2200,71 +2235,6 @@
           });
           body.appendChild(shelf);
         }
-      } else if (useSwimlanes) {
-        if (isHubHomeBody) {
-          const recents = getRecentDossiers().filter((r) => {
-            const item = getIndexedItem(r.showId);
-            if (!item) return false;
-            return getSearchEntries(item).some((entry) => entry.id === r.cardId);
-          }).slice(0, 4);
-
-          if (recents.length) {
-            const recentSec = document.createElement("section");
-            recentSec.className = "picker-lane continue-briefing-lane";
-            recentSec.innerHTML = `
-              <div class="picker-lane-head">
-                <h3 class="picker-lane-title">CONTINUE BRIEFING</h3>
-                <span class="mono-label picker-lane-count">${recents.length}</span>
-              </div>
-              <div class="continue-briefing-grid"></div>
-            `;
-            const cGrid = recentSec.querySelector(".continue-briefing-grid");
-            recents.forEach((r) => {
-              const card = document.createElement("button");
-              card.type = "button";
-              card.className = "recent-dossier-card";
-              const thumb = r.image
-                ? `<img src="${esc(r.image)}" alt="${esc(r.title)}" style="object-position:${esc(r.imagePos || "center 18%")}" loading="lazy" />`
-                : `<div class="recent-dossier-fallback mono-label">${esc(r.categoryLabel || r.showTitle)}</div>`;
-              card.innerHTML = `
-                <div class="recent-dossier-thumb">${thumb}</div>
-                <div class="recent-dossier-info">
-                  <span class="recent-dossier-show">${esc(r.showTitle)} // ${esc(r.categoryLabel)}</span>
-                  <span class="recent-dossier-title">${esc(r.title)}</span>
-                  <span class="recent-dossier-sub">${esc(r.subtitle)}</span>
-                </div>
-              `;
-              card.addEventListener("click", () => openShowAndDossier(r.showId, r.cardId));
-              cGrid.appendChild(card);
-            });
-            body.appendChild(recentSec);
-          }
-        }
-
-        const watchlistSet = getWatchlistSet();
-        const watchlistMatches = matches.filter((c) => watchlistSet.has(c.id));
-        const countdowns = matches.filter((c) => getCatalogStatusInfo(c).kind === "countdown");
-        const archives = matches.filter((c) => getCatalogStatusInfo(c).kind !== "countdown");
-
-        const renderLane = (heading, list) => {
-          if (!list.length) return;
-          const section = document.createElement("section");
-          section.className = "picker-lane";
-          section.innerHTML = `
-            <div class="picker-lane-head">
-              <h3 class="picker-lane-title">${heading}</h3>
-              <span class="mono-label picker-lane-count">${list.length}</span>
-            </div>
-            <div class="show-grid"></div>
-          `;
-          const grid = section.querySelector(".show-grid");
-          list.forEach((c) => grid.appendChild(buildShowTile(c)));
-          body.appendChild(section);
-        };
-
-        if (isHubHomeBody && watchlistMatches.length) renderLane("YOUR WATCHLIST", watchlistMatches);
-        renderLane("LIVE COUNTDOWNS", countdowns);
-        renderLane("COMPLETE ARCHIVES & STANDALONE", archives);
       } else if (matches.length) {
         const grid = document.createElement("div");
         grid.className = "show-grid";
