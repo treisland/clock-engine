@@ -3842,3 +3842,8 @@ body.board-fullscreen-open {
 body.clock-preview { margin: 0; display: grid; min-height: 100dvh; align-items: center; overflow-x: hidden; }
 .clock-preview > .carousel-viewport { width: 100vw; padding-inline: 0; }
 .clock-preview .dossier-card { transition: none; }
+
+.credits-tools { display:flex; flex-wrap:wrap; gap:8px; padding:12px 20px; }
+.credits-tools :is(input,select) { min-width:0; padding:10px; background:#0b1019; color:#eef2fb; border:1px solid #414956; border-radius:6px; }
+.credits-tools input { flex:1 1 200px; }
+#ch-credits-body [hidden] { display:none!important; }

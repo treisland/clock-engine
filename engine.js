@@ -350,6 +350,10 @@
             <span class="card-type-pill" id="ch-credits-pill">CAST &amp; CREW</span>
             <h2 class="modal-title" id="ch-credits-title"></h2>
           </div>
+          <div class="credits-tools">
+            <input type="search" id="ch-credit-search" placeholder="Find a person or character" aria-label="Find a person or character">
+            <select id="ch-credit-section" aria-label="Filter by credit"></select>
+          </div>
           <div class="credits-body" id="ch-credits-body"></div>
         </div>
       </div>
@@ -1490,6 +1494,7 @@
       const modal = $("ch-person-modal");
       const body = $("ch-person-body");
       if (!person || !modal || !body) return;
+      body.dataset.personId = personId;
 
       const isFollowing = getFollowingSet().has(personId);
       const roles = getPersonRoles(person);
@@ -1576,17 +1581,47 @@
       playTone(620, 0.05, "triangle", 0.035);
     }
 
+    let creditsItem;
+    function catalogCredits(id) {
+      const item = getIndexedItem(id);
+      if (!item) return [];
+      const following = getFollowingSet();
+      return CREDIT_SECTIONS.flatMap(({key}) => (item.credits?.[key] || [])
+        .filter(row => peopleMap[row.personId] && creditIsVisible(item, row))
+        .map(row => ({ ...row, section: key, person: peopleMap[row.personId], followed: following.has(row.personId) })));
+    }
+
+    function filterCredits() {
+      const query = $("ch-credit-search").value.trim().toLowerCase();
+      const role = $("ch-credit-section").value;
+      let total = 0;
+      for (const group of $("ch-credits-body").querySelectorAll(".credits-section")) {
+        let count = 0;
+        for (const card of group.querySelectorAll(".credit-card")) {
+          card.hidden = (role && role !== group.dataset.section) || !card.textContent.toLowerCase().includes(query);
+          if (!card.hidden) count++;
+        }
+        group.hidden = !count;
+        group.querySelector(".picker-lane-count").textContent = count;
+        total += count;
+      }
+      $("ch-credit-empty").hidden = !!total;
+    }
+    $("ch-credit-search")?.addEventListener("input", filterCredits);
+    $("ch-credit-section")?.addEventListener("change", filterCredits);
+
     function renderCreditsModalContent() {
+      const item = creditsItem;
       const titleEl = $("ch-credits-title");
       const bodyEl = $("ch-credits-body");
-      if (!activeItem || !bodyEl) return;
-      if (titleEl) titleEl.textContent = `${activeItem.title} — CAST & CREW`;
-      const credits = activeItem.credits || {};
+      if (!item || !bodyEl) return;
+      if (titleEl) titleEl.textContent = `${item.title} — CAST & CREW`;
+      const credits = item.credits || {};
       const followingSet = getFollowingSet();
-      const entries = getEntries(activeItem);
+      const entries = getEntries(item);
 
       const sectionsHtml = CREDIT_SECTIONS.map((sec) => {
-        const list = Array.isArray(credits[sec.key]) ? credits[sec.key].filter(entry => creditIsVisible(activeItem, entry)) : [];
+        const list = Array.isArray(credits[sec.key]) ? credits[sec.key].filter(entry => creditIsVisible(item, entry)) : [];
         if (!list.length) return "";
         const itemsHtml = list
           .map((entry) => {
@@ -1610,7 +1645,7 @@
           })
           .join("");
         return `
-          <section class="credits-section">
+          <section class="credits-section" data-section="${sec.key}">
             <div class="credits-section-head">
               <h3 class="credits-section-title">${sec.label}</h3>
               <span class="mono-label picker-lane-count">${list.length}</span>
@@ -1622,7 +1657,8 @@
         .filter(Boolean)
         .join("");
 
-      bodyEl.innerHTML = sectionsHtml || `<p class="mono-label picker-empty">NO CREDITS AVAILABLE</p>`;
+      bodyEl.innerHTML = sectionsHtml + '<p id="ch-credit-empty" role="status">No matching credits</p>';
+      filterCredits();
 
       bodyEl.querySelectorAll(".credit-card").forEach((card) => {
         const pid = card.dataset.personId;
@@ -1641,13 +1677,20 @@
           e.stopPropagation();
           const dossierId = btn.dataset.dossierId;
           closeCreditsModal();
-          openShowAndDossier(activeItem.id, dossierId, btn.dataset.variantId);
+          openShowAndDossier(item.id, dossierId, btn.dataset.variantId);
         });
       });
     }
 
-    function openCreditsModal() {
-      if (!activeItem || !hasCredits(activeItem)) return;
+    function openCreditsModal(item = activeItem) {
+      if (!hasCredits(item)) return;
+      creditsItem = item;
+      $("ch-credit-search").value = "";
+      const select = $("ch-credit-section");
+      select.replaceChildren(new Option("All roles", ""));
+      for (const { key, label } of CREDIT_SECTIONS) {
+        if (item.credits[key]?.some(row => creditIsVisible(item, row))) select.add(new Option(label, key));
+      }
       renderCreditsModalContent();
       const modal = $("ch-credits-modal");
       if (modal) {
@@ -1656,7 +1699,7 @@
       }
     }
 
-    if ($("ch-btn-credits")) $("ch-btn-credits").addEventListener("click", openCreditsModal);
+    if ($("ch-btn-credits")) $("ch-btn-credits").addEventListener("click", () => openCreditsModal());
     if ($("ch-credits-close")) $("ch-credits-close").addEventListener("click", closeCreditsModal);
     if ($("ch-credits-modal")) {
       $("ch-credits-modal").addEventListener("click", (e) => {
@@ -6602,7 +6645,11 @@
     function refreshArchive(item, people = []) {
       loadedItems[item.id] = item;
       for (const person of people) {
-        if (!person?.id || peopleMap[person.id]) continue;
+        if (!person?.id) continue;
+        if (peopleMap[person.id]) {
+          Object.assign(peopleMap[person.id], person);
+          continue;
+        }
         peopleMap[person.id] = person;
         peopleList.push(person);
       }
@@ -6612,6 +6659,13 @@
         tile.overviewSynopsis = item.overviewSynopsis || tile.overviewSynopsis;
       }
       if (hubHomeActive) renderDirectory();
+      if (creditsItem?.id === item.id && !$("ch-credits-modal").classList.contains("hidden")) {
+        creditsItem = item;
+        renderCreditsModalContent();
+      }
+      if ($("ch-person-modal") && !$("ch-person-modal").classList.contains("hidden")) {
+        openPersonModal($("ch-person-body").dataset.personId);
+      }
       if (activeItem?.id !== item.id || hubHomeActive) return;
       const focusedId = filteredEntries[activeIndex]?.id;
       const openId = modalEntry?.id;
@@ -6648,7 +6702,14 @@
       applyFilters(focused);
     }
 
-    return { getCatalogSpoilerLevel, openArchive, refreshArchive, setCatalogItemAction, refreshLibrary };
+    function openCatalogCredits(id, personId) {
+      const rows = catalogCredits(id);
+      if (!rows.length || (personId && !rows.some(row => row.personId === personId))) return false;
+      if (personId) openPersonModal(personId);
+      else openCreditsModal(getIndexedItem(id));
+      return true;
+    }
+    return { getCatalogSpoilerLevel, openArchive, refreshArchive, setCatalogItemAction, refreshLibrary, catalogCredits, openCatalogCredits };
   }
 
   window.ClockHub = { init, resolveLayout };
