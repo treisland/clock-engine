@@ -87,7 +87,8 @@
         ["Select or deselect a card", "Shift+Click"],
         ["Select a group", "Shift+Drag"],
         ["Hide others / restore", "H"],
-        ["Expand connections / restore", "C"],
+        ["Toggle connections only", "C"],
+        ["Expand selected connections", "E"],
         ["Pin or unpin focused card", "P"],
         ["Toggle pinned filter", "Shift+P"],
       ]],
@@ -329,6 +330,7 @@
                 </div>
                 <button class="util-btn hidden" type="button" id="ch-board-watch-mode" aria-pressed="false">Watch Order</button>
                 <button class="util-btn" type="button" id="ch-board-neighbors" aria-keyshortcuts="C" aria-pressed="false"><span class="board-action-icon">${boardJumpIcon}</span><span id="ch-board-connections-label">Connections</span><kbd aria-hidden="true">C</kbd></button>
+                <button class="util-btn" type="button" id="ch-board-expand" aria-keyshortcuts="E" disabled>${boardIcons.fork}<span id="ch-board-expand-label">Expand</span><kbd aria-hidden="true">E</kbd></button>
                 <button class="util-btn" type="button" id="ch-board-isolate" aria-keyshortcuts="H" aria-pressed="false"><span class="board-action-icon">${boardIcons.hide}</span><span id="ch-board-hide-label">Isolate</span><kbd aria-hidden="true">H</kbd></button>
                 <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" aria-keyshortcuts="M" title="Enter fullscreen (M)">${boardIcons.maximize} Fullscreen</button>
                 <button type="button" class="util-btn" id="ch-board-help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" aria-keyshortcuts="?" aria-haspopup="dialog">${boardIcons.keyboard}</button>
@@ -700,6 +702,7 @@
     let boardFullscreen = false;
     let boardWatchMode = false;
     let boardNeighbors = null;
+    const hiddenConnections = new Map();
     const boardUndo = [], boardRedo = [];
     let boardHistory = [{}];
     let boardStep = 0;
@@ -3940,7 +3943,13 @@
     }
 
     function pendingBoardExpansion() {
-      return [...markedCards].filter(id => !boardNeighbors?.has(id));
+      const selected = markedCards.size ? [...markedCards] : [filteredEntries[activeIndex]?.id];
+      const roots = selected.filter(id => hiddenConnections.has(id));
+      const additions = new Set();
+      for (const id of roots) {
+        for (const target of hiddenConnections.get(id)) additions.add(target);
+      }
+      return { roots, count: additions.size };
     }
 
     function syncSelectedBoardNode() {
@@ -3956,18 +3965,23 @@
       $("ch-board-isolate").title = action + " (H)";
       $("ch-board-isolate").setAttribute("aria-label", action);
       const connections = $("ch-board-neighbors");
-      const pending = pendingBoardExpansion().length;
-      const label = pending ? "Expand selected (" + pending + ")" :
-        boardNeighbors ? (connectionReturnStep() ? "Back to selection" : "Full board") : "Connections";
-      $("ch-board-connections-label").textContent = label;
-      connections.querySelector(".board-action-icon").innerHTML = pending ? boardIcons.fork : boardJumpIcon;
-      connections.title = pending ? "Expand connections for selected cards (C)" :
-        !boardNeighbors ? "Show direct connections (C)" : label + " (C)";
+      $("ch-board-connections-label").textContent = boardNeighbors ? "Full board" : "Connections";
+      connections.title = boardNeighbors ? "Show full board (C)" : "Show direct connections only (C)";
+      const pending = pendingBoardExpansion();
+      const expandButton = $("ch-board-expand");
+      expandButton.disabled = !pending.count;
+      $("ch-board-expand-label").textContent = pending.count ? "Expand (+" + pending.count + ")" : "Expand";
+      expandButton.title = pending.count ? "Add " + pending.count + " connected " + (pending.count === 1 ? "card" : "cards") + " (E)" :
+        boardNeighbors || isolation ? "No additional connections for this selection" : "Use Connections (C) or Isolate (H) first";
       nodesEl.querySelectorAll(".board-node").forEach((n) => {
         const marked = markedCards.has(n.dataset.id);
         n.classList.toggle("is-marked", marked);
         const expand = n.querySelector(".board-expand-connections");
-        if (expand) expand.textContent = !isolation && marked && pending > 1 ? "Expand selected (" + pending + ")" : "Expand connections";
+        if (expand && hiddenConnections.has(n.dataset.id)) {
+          const group = marked && pending.roots.length > 1;
+          const total = group ? pending.count : hiddenConnections.get(n.dataset.id).length;
+          expand.textContent = (group ? "Expand selected" : "Expand") + " (+" + total + ")";
+        }
         n.classList.toggle("is-selected", Boolean(activeId && n.dataset.id === activeId));
         n.classList.toggle("is-focused", Boolean(focusedBoardNodeId && n.dataset.id === focusedBoardNodeId));
       });
@@ -4506,6 +4520,7 @@
 
     function clearBoardModes() {
       markedCards.clear();
+      hiddenConnections.clear();
       boardNeighbors = null;
       boardUndo.length = boardRedo.length = 0;
       syncBoardActions();
@@ -4576,18 +4591,36 @@
       if ((isolation && !unlocked(isolation.id)) || (boardNeighbors && !unlocked(boardNeighbors.values().next().value))) {
         clearBoardModes();
       }
-      const neighbors = new Set(boardNeighbors || []);
-      if (boardNeighbors) entries.filter(entry => !isLocked(entry)).forEach(entry => {
-        (entry.connections || []).forEach(id => {
-          const other = byId.get(id);
-          if (!other || isLocked(other) || isLocked(connectionDetails(entry, other))) return;
-          if (boardNeighbors.has(entry.id)) neighbors.add(id);
-          if (boardNeighbors.has(id)) neighbors.add(entry.id);
-        });
-      });
+      // The count and the expansion use the same filtered, spoiler-safe graph.
+      const links = new Map();
+      if (boardNeighbors || isolation) {
+        for (const entry of entries) if (!isLocked(entry)) links.set(entry.id, new Set());
+        for (const entry of entries) {
+          if (!links.has(entry.id)) continue;
+          for (const id of entry.connections || []) {
+            if (!links.has(id) || isLocked(connectionDetails(entry, byId.get(id)))) continue;
+            links.get(entry.id).add(id);
+            links.get(id).add(entry.id);
+          }
+        }
+      }
+      const neighbors = new Set(boardHistory[boardStep].retained);
+      for (const id of boardNeighbors || []) {
+        neighbors.add(id);
+        for (const target of links.get(id) || []) neighbors.add(target);
+      }
       const visibleNode = entry => isolation ? (isolation.group ? isolation.ids.has(entry.id) && !isLocked(entry) : entry.id === isolation.id) :
         !boardNeighbors || (!isLocked(entry) && neighbors.has(entry.id));
       const visible = entries.filter(visibleNode);
+      hiddenConnections.clear();
+      if (boardNeighbors || isolation) {
+        const shown = new Set(visible.map(entry => entry.id));
+        for (const id of shown) {
+          const missing = [...links.get(id)].filter(target => !shown.has(target));
+          if (missing.length) hiddenConnections.set(id, missing);
+        }
+      }
+      $("ch-board-expand").disabled = !hiddenConnections.size;
       for (const id of markedCards) {
         if (!unlocked(id) || !visibleNode(byId.get(id))) markedCards.delete(id);
       }
@@ -4897,6 +4930,7 @@
             syncSelectedBoardNode();
           }
           activeIndex = idx;
+          syncSelectedBoardNode();
           finishSelection?.();
           const modalEl = $("ch-modal");
           const drawerOpen = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
@@ -4919,12 +4953,12 @@
         node.addEventListener("mouseenter", () => { hoveredBoardIdx = idx; highlightNode(d.id, true); });
         node.addEventListener("mouseleave", () => { if (hoveredBoardIdx === idx) hoveredBoardIdx = null; highlightNode(d.id, false); });
 
-        if (isolation?.group || (boardNeighbors && !boardNeighbors.has(d.id))) {
+        if (hiddenConnections.has(d.id)) {
           const expand = document.createElement("button");
           expand.className = "util-btn board-expand-connections";
           expand.onclick = (event) => {
             event.stopPropagation();
-            expandBoardConnections(isolation || !markedCards.has(d.id) ? [d.id] : pendingBoardExpansion());
+            expandBoardConnections(markedCards.has(d.id) ? pendingBoardExpansion().roots : [d.id], true);
             focusBoardNodeDom(d.id);
           };
           node.append(expand);
@@ -6239,24 +6273,20 @@
       redrawBoardMode(saved);
     }
 
-    function startBoardStep(roots) {
+    function startBoardStep(roots, retained) {
       saveBoardStep();
       boardStep++;
       boardHistory.length = boardStep;
-      boardHistory.push({ roots });
+      boardHistory.push({ roots, retained });
     }
 
-    function connectionReturnStep() {
-      for (let i = boardStep - 1; i > 0; i--) {
-        if (boardHistory[i].isolation?.group) return i;
-      }
-      return 0;
-    }
-
-    function expandBoardConnections(ids) {
+    function expandBoardConnections(ids, additive = false) {
+      if (!ids.length) return;
       const finish = beginBoardAction(ids.length === 1 ? "Expand connections" : "Expand " + ids.length + " cards");
-      startBoardStep(ids);
-      if (isolation?.group) markedCards = new Set(ids);
+      // Keep the isolated cards without also expanding every card in that group.
+      const retained = additive && isolation?.group ? [...isolation.ids] : boardHistory[boardStep].retained;
+      startBoardStep(ids, retained);
+      if (isolation?.group && !additive) markedCards = new Set(ids);
       boardNeighbors ||= new Set();
       for (const id of ids) boardNeighbors.add(id);
       isolation = null;
@@ -6272,13 +6302,12 @@
 
     function toggleBoardMode(key) {
       if (key === "h" && isolation) return restoreViewAction(boardStep - 1);
+      if (key === "c" && boardNeighbors) return restoreViewAction(0);
       const selected = filteredEntries[activeIndex];
       const first = selected && canSelectBoardEntry(selected) ? selected : filteredEntries.find(canSelectBoardEntry);
       if (!first) return;
       if (key === "c") {
-        const pending = pendingBoardExpansion();
-        if (boardNeighbors && !pending.length) return restoreViewAction(connectionReturnStep());
-        expandBoardConnections(pending.length ? pending : [first.id]);
+        expandBoardConnections(markedCards.size ? [...markedCards] : [first.id]);
         return;
       }
       const finish = beginBoardAction("Hide other cards");
@@ -6297,6 +6326,7 @@
     $("ch-board-home").onclick = () => visitBoardStep(0);
     $("ch-board-neighbors").onclick = () => toggleBoardMode("c");
     $("ch-board-isolate").onclick = () => toggleBoardMode("h");
+    $("ch-board-expand").onclick = () => expandBoardConnections(pendingBoardExpansion().roots, true);
 
     if ($("ch-board-layout-bar")) {
       $("ch-board-layout-bar").querySelectorAll(".board-layout-pill").forEach((btn) => {
@@ -6796,12 +6826,13 @@
       }
 
       const lowerKey = e.key.toLowerCase();
-      if (viewMode === "board" && !boardWatchMode && ["c", "h"].includes(lowerKey) && !modalVisible && !e.repeat && !e.shiftKey &&
-          !e.defaultPrevented && !e.target.isContentEditable && !document.querySelector("dialog[open]")) {
-        const neighborsButton = $(lowerKey === "h" ? "ch-board-isolate" : "ch-board-neighbors");
-        if (!neighborsButton.disabled && neighborsButton.getClientRects().length) {
+      if (viewMode === "board" && !boardWatchMode && ["c", "e", "h"].includes(lowerKey) && !modalVisible && !e.repeat && !e.shiftKey &&
+          !e.defaultPrevented && !e.isComposing && !e.target.isContentEditable &&
+          !e.target.closest?.("form, [role='textbox']") && !document.querySelector("dialog[open]")) {
+        const actionButton = $({ c: "ch-board-neighbors", e: "ch-board-expand", h: "ch-board-isolate" }[lowerKey]);
+        if (!actionButton.disabled && actionButton.getClientRects().length) {
           e.preventDefault();
-          neighborsButton.click();
+          actionButton.click();
         }
         return;
       }
