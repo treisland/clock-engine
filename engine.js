@@ -40,7 +40,7 @@
   }
 
   const boardJumpIcon = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m10.5 6.5-5 9m8-9 5 9M7 18h10"/><circle cx="12" cy="4" r="3"/><circle cx="4" cy="18" r="3"/><circle cx="20" cy="18" r="3"/></svg>`;
-  const boardJumpTitle = "Show on Board (B) · Full board (Shift+B)";
+  const boardJumpTitle = "Show connections (B) · Fullscreen connections (Shift+B or Shift+Click)";
 
   function buildShell(root, cfg) {
     const showHubBar = cfg.showHubBar !== false;
@@ -519,7 +519,7 @@
             <div class="shortcut-row"><span>Toggle Lens Intel (Dossier Open)</span><span><kbd>Enter</kbd> <kbd>L</kbd></span></div>
             <div class="shortcut-row"><span>Reveal Cast / Flip Card (Dossier Open)</span><span><kbd>R</kbd></span></div>
             <div class="shortcut-row"><span>Board: Focus / Unfocus Card</span><span><kbd>F</kbd></span></div>
-            <div class="shortcut-row"><span>Show card on Board · connections / full board</span><span><kbd>B</kbd> <kbd>Shift+B</kbd></span></div>
+            <div class="shortcut-row"><span>Show connections · normal / fullscreen</span><span><kbd>B</kbd> <kbd>Shift+B</kbd></span></div>
             <div class="shortcut-row"><span>Board: Zoom In / Out / Fit All</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
             <div class="shortcut-row"><span>Pin / Unpin Open or Focused Board Dossier</span><span><kbd>P</kbd></span></div>
             <div class="shortcut-row"><span>Board: Undo / redo</span><span><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Shift+Z</kbd> / <kbd>Ctrl+Y</kbd></span></div>
@@ -3865,7 +3865,7 @@
       });
     }
 
-    function setBoardFullscreen(on) {
+    function setBoardFullscreen(on, { redraw = true } = {}) {
       const next = Boolean(on) && viewMode === "board" && window.innerWidth >= 900;
       if (boardFullscreen !== next && boardWatchMode) boardWatchPan = null;
       boardFullscreen = next;
@@ -3877,7 +3877,7 @@
         btn.setAttribute("aria-pressed", String(boardFullscreen));
         btn.innerHTML = boardFullscreen ? "&#x2715; EXIT FULL SCREEN" : "&#x26F6; FULL SCREEN";
       }
-      if (viewMode === "board") {
+      if (redraw && viewMode === "board") {
         requestAnimationFrame(() => renderCurrentView());
       }
     }
@@ -6459,29 +6459,28 @@
       }
     }
 
-    function showCardOnBoard(raw, full) {
+    function showCardOnBoard(raw, fullscreen) {
       if (!raw || cfg.preview || !["carousel", "timeline"].includes(viewMode)) return;
       const index = filteredEntries.findIndex(entry => entry.id === raw.id);
       if (index < 0 || isLocked(resolveEntry(filteredEntries[index]))) return;
       const origin = { mode: viewMode, id: raw.id, scroll: window.scrollY };
       boardWatchMode = false;
       activeIndex = index;
-      setViewMode("board");
+      setViewMode("board", { fullscreen });
       boardOrigin = origin;
       const button = $("ch-board-origin");
       button.textContent = origin.mode === "carousel" ? "Carousel" : "Timeline";
       button.title = "Return to " + button.textContent;
       button.classList.remove("hidden");
       $("ch-board-back").disabled = false;
-      if (full) focusBoardNode(raw.id, false);
-      else expandBoardConnections([raw.id]);
+      expandBoardConnections([raw.id]);
       focusBoardNodeDom(raw.id);
       const node = document.activeElement;
       if (node?.classList.contains("board-node")) {
         node.classList.add("board-arrival");
         node.addEventListener("blur", () => node.classList.remove("board-arrival"), { once: true });
       }
-      $("ch-board-history").scrollIntoView({ block: "start", behavior: "instant" });
+      if (!boardFullscreen) $("ch-board-history").scrollIntoView({ block: "start", behavior: "instant" });
     }
 
     function returnFromBoard() {
@@ -6500,10 +6499,11 @@
     $("ch-board-origin").onclick = returnFromBoard;
     $("ch-m-board").onclick = event => showCardOnBoard(modalEntry, event.shiftKey);
 
-    function setViewMode(mode) {
-      if (mode !== "board" && boardFullscreen) setBoardFullscreen(false);
+    function setViewMode(mode, { fullscreen = boardFullscreen } = {}) {
       closeModal(true);
       syncViewMode(mode);
+      // Size the board before fitting cards. A second render would discard keyboard focus.
+      if (fullscreen || boardFullscreen) setBoardFullscreen(mode === "board" && fullscreen, { redraw: false });
       renderCurrentView();
     }
 
