@@ -39,6 +39,9 @@
     </footer>`;
   }
 
+  const boardJumpIcon = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m10.5 6.5-5 9m8-9 5 9M7 18h10"/><circle cx="12" cy="4" r="3"/><circle cx="4" cy="18" r="3"/><circle cx="20" cy="18" r="3"/></svg>`;
+  const boardJumpTitle = "Show on Board (B) · Full board (Shift+B)";
+
   function buildShell(root, cfg) {
     const showHubBar = cfg.showHubBar !== false;
     const gateHtml =
@@ -279,6 +282,7 @@
               <span class="board-history-divider" aria-hidden="true"></span>
               <button type="button" class="util-btn" id="ch-board-back" title="Previous board view (↑)" aria-label="Previous board view" aria-keyshortcuts="ArrowUp">←</button>
               <button type="button" class="util-btn" id="ch-board-forward" title="Next board view (↓)" aria-label="Next board view" aria-keyshortcuts="ArrowDown">→</button>
+              <button type="button" class="util-btn hidden" id="ch-board-origin"></button>
               <div class="board-trail" id="ch-board-trail" aria-live="polite"></div>
               <button type="button" class="util-btn" id="ch-board-home" title="Return to the full board (Home)" aria-keyshortcuts="Home">Reset view</button>
             </nav>
@@ -434,6 +438,7 @@
                       <button class="util-btn hidden" id="ch-m-lens" aria-pressed="false">&#9678; LENS (0)</button>
                       <button class="util-btn" id="ch-m-compare">COMPARE</button>
                       <button class="util-btn" id="ch-m-pin" aria-keyshortcuts="P" aria-pressed="false">&#9733; PIN</button>
+                      <button type="button" class="util-btn board-jump hidden" id="ch-m-board" aria-label="Show on Board" aria-keyshortcuts="B Shift+B" title="${boardJumpTitle}">${boardJumpIcon}</button>
                       <button class="util-btn" id="ch-m-share">COPY SHARE LINK</button>
                     </div>
                   </div>
@@ -514,6 +519,7 @@
             <div class="shortcut-row"><span>Toggle Lens Intel (Dossier Open)</span><span><kbd>Enter</kbd> <kbd>L</kbd></span></div>
             <div class="shortcut-row"><span>Reveal Cast / Flip Card (Dossier Open)</span><span><kbd>R</kbd></span></div>
             <div class="shortcut-row"><span>Board: Focus / Unfocus Card</span><span><kbd>F</kbd></span></div>
+            <div class="shortcut-row"><span>Show card on Board · connections / full board</span><span><kbd>B</kbd> <kbd>Shift+B</kbd></span></div>
             <div class="shortcut-row"><span>Board: Zoom In / Out / Fit All</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
             <div class="shortcut-row"><span>Pin / Unpin Open or Focused Board Dossier</span><span><kbd>P</kbd></span></div>
             <div class="shortcut-row"><span>Board: Undo / redo</span><span><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Shift+Z</kbd> / <kbd>Ctrl+Y</kbd></span></div>
@@ -642,6 +648,7 @@
     let boardHistory = [{}];
     let boardStep = 0;
     let boardScope = "";
+    let boardOrigin = null;
     let isolation = null;
     let markedCards = new Set();
     let boardWatchBranch = "";
@@ -3741,6 +3748,22 @@
       }
     }
 
+    function addBoardJump(card, raw, title) {
+      if (cfg.preview) return;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "board-jump";
+      button.title = boardJumpTitle;
+      button.setAttribute("aria-label", "Show " + title + " on Board");
+      button.setAttribute("aria-keyshortcuts", "B Shift+B");
+      button.innerHTML = boardJumpIcon;
+      button.onclick = event => {
+        event.stopPropagation();
+        if (!event.detail || viewMode !== "carousel" || !didDragMove) showCardOnBoard(raw, event.shiftKey);
+      };
+      card.append(button);
+    }
+
     function renderCarousel() {
       const track = $("ch-track"); const dots = $("ch-dots");
       track.innerHTML = ""; dots.innerHTML = "";
@@ -3793,6 +3816,7 @@
             playTone(600, 0.04);
           });
         });
+        if (!locked) addBoardJump(card, raw, d.title);
         const pinBtn = card.querySelector(".card-pin-btn");
         if (pinBtn) {
           pinBtn.addEventListener("click", (e) => { e.stopPropagation(); togglePin(d); });
@@ -3835,6 +3859,7 @@
               <p class="card-summary">${locked ? "Adjust Spoiler Guard above to view." : d.summary}</p>
             </div>
           </article>`;
+        if (!locked) addBoardJump(row.querySelector(".timeline-info"), raw, d.title);
         row.querySelector(".timeline-card").addEventListener("click", () => { if (!locked) openModal(raw); });
         list.appendChild(row);
       });
@@ -4427,6 +4452,8 @@
       boardHistory = [{}];
       boardStep = 0;
       boardScope = "";
+      boardOrigin = null;
+      $("ch-board-origin").classList.add("hidden");
       isolation = null;
     }
 
@@ -5126,6 +5153,8 @@
       const d = resolveEntry(raw);
       filmModalState = null;
       modalEntry = raw;
+      $("ch-m-board").classList.toggle("hidden", cfg.preview || !["carousel", "timeline"].includes(viewMode) ||
+        isLocked(d) || !filteredEntries.some(entry => entry.id === raw.id));
       if (!keepLens) resetLensState();
       recordRecentDossier(activeItem, d);
 
@@ -5312,6 +5341,7 @@
       if (!Array.isArray(films) || !films.length) return;
       const safeIdx = ((index % films.length) + films.length) % films.length;
       const film = films[safeIdx];
+      $("ch-m-board").classList.add("hidden");
       filmModalState = { films, index: safeIdx, branchTitle: branchTitle || "FILM TIMELINE" };
       modalEntry = null;
       modalCastMatches = [];
@@ -6042,7 +6072,7 @@
         crumb.onclick = () => visitBoardStep(i);
         trail.append(crumb);
       }
-      $("ch-board-back").disabled = !boardStep;
+      $("ch-board-back").disabled = !boardStep && !boardOrigin;
       $("ch-board-home").disabled = !boardStep;
       $("ch-board-forward").disabled = boardStep === boardHistory.length - 1;
       // Keep the first and current steps visible; older steps remain keyboard accessible.
@@ -6132,6 +6162,7 @@
     $("ch-board-redo").onclick = () => replayBoardAction(true);
 
     function visitBoardStep(index) {
+      if (index === -1 && boardOrigin) return returnFromBoard();
       if (index === boardStep || !boardHistory[index]) return;
       if (boardUndo.length) boardUndo.at(-1).wheelUntil = 0;
       const fromTrail = $("ch-board-trail").contains(document.activeElement);
@@ -6428,6 +6459,47 @@
       }
     }
 
+    function showCardOnBoard(raw, full) {
+      if (!raw || cfg.preview || !["carousel", "timeline"].includes(viewMode)) return;
+      const index = filteredEntries.findIndex(entry => entry.id === raw.id);
+      if (index < 0 || isLocked(resolveEntry(filteredEntries[index]))) return;
+      const origin = { mode: viewMode, id: raw.id, scroll: window.scrollY };
+      boardWatchMode = false;
+      activeIndex = index;
+      setViewMode("board");
+      boardOrigin = origin;
+      const button = $("ch-board-origin");
+      button.textContent = origin.mode === "carousel" ? "Carousel" : "Timeline";
+      button.title = "Return to " + button.textContent;
+      button.classList.remove("hidden");
+      $("ch-board-back").disabled = false;
+      if (full) focusBoardNode(raw.id, false);
+      else expandBoardConnections([raw.id]);
+      focusBoardNodeDom(raw.id);
+      const node = document.activeElement;
+      if (node?.classList.contains("board-node")) {
+        node.classList.add("board-arrival");
+        node.addEventListener("blur", () => node.classList.remove("board-arrival"), { once: true });
+      }
+      $("ch-board-history").scrollIntoView({ block: "start", behavior: "instant" });
+    }
+
+    function returnFromBoard() {
+      if (!boardOrigin) return;
+      const { mode, id, scroll } = boardOrigin;
+      activeIndex = Math.max(0, filteredEntries.findIndex(entry => entry.id === id));
+      setViewMode(mode);
+      const card = mode === "carousel" ? $("ch-track").children[activeIndex] :
+        $("ch-timeline-list").querySelector(`[data-dossier-id="${CSS.escape(id)}"] .timeline-card`);
+      card?.focus({ preventScroll: true });
+      window.scrollTo({ top: scroll, behavior: "instant" });
+      const bounds = card?.getBoundingClientRect();
+      if (bounds && (bounds.bottom < 0 || bounds.top > window.innerHeight)) card.scrollIntoView({ block: "center" });
+    }
+
+    $("ch-board-origin").onclick = returnFromBoard;
+    $("ch-m-board").onclick = event => showCardOnBoard(modalEntry, event.shiftKey);
+
     function setViewMode(mode) {
       if (mode !== "board" && boardFullscreen) setBoardFullscreen(false);
       closeModal(true);
@@ -6535,6 +6607,7 @@
           syncSelectedBoardNode();
           finish();
         } else if (!hadOverlay && boardFullscreen) setBoardFullscreen(false);
+        else if (!hadOverlay && boardOrigin && !e.repeat) returnFromBoard();
         return;
       }
       if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
@@ -6577,6 +6650,20 @@
 
       const modalEl = $("ch-modal");
       const modalVisible = Boolean(modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing"));
+      if (e.key.toLowerCase() === "b" && !cfg.preview && !e.repeat && !e.isComposing &&
+          !e.target.isContentEditable && !e.target.closest?.("form, [role='textbox']") &&
+          !document.querySelector("dialog[open]") && ["carousel", "timeline"].includes(viewMode)) {
+        let raw = modalVisible ? modalEntry : filteredEntries[activeIndex];
+        if (!modalVisible && viewMode === "timeline") {
+          const row = e.target.closest?.(".timeline-item") || $("ch-timeline-list").querySelector(".timeline-item:hover");
+          raw = filteredEntries.find(entry => entry.id === row?.dataset.dossierId);
+        }
+        if (raw && !isLocked(resolveEntry(raw))) {
+          e.preventDefault();
+          showCardOnBoard(raw, e.shiftKey);
+        }
+        return;
+      }
       if (modalVisible) {
         if (e.key === "ArrowRight") { e.preventDefault(); stepModal(1); return; }
         if (e.key === "ArrowLeft") { e.preventDefault(); stepModal(-1); return; }
@@ -6701,7 +6788,7 @@
         }
       }
 
-      if (modalVisible || viewMode !== "carousel") return;
+      if (modalVisible || viewMode !== "carousel" || (e.key === "Enter" && e.target.closest?.(".board-jump"))) return;
       if (e.key === "ArrowRight") { e.preventDefault(); setActiveIndex(activeIndex + 1); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); setActiveIndex(activeIndex - 1); }
       else if (e.key === "Home") { e.preventDefault(); setActiveIndex(0); }
