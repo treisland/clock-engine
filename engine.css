@@ -956,9 +956,32 @@ body.is-compact-hud .time-sep {
   padding: 8px 0 24px;
 }
 
-.board-toolbar-hint {
-  color: var(--text-secondary);
-  text-align: center;
+.board-toolbar-hint { display: grid; gap: 4px; }
+#ch-board-heading { color: var(--text-primary, #eef3fa); text-transform: uppercase; }
+.board-gesture-hint { font-size: .8rem; color: var(--text-secondary); line-height: 1.4; }
+.board-action-icon { display: inline-flex; }
+.board-toolbar-actions .util-btn { min-height: 32px; }
+.board-toolbar-actions svg { flex: none; }
+.board-toolbar-actions kbd { padding: 1px 4px; color: inherit; font-size: .65rem; }
+.board-toolbar-actions > .util-btn[aria-pressed="true"] {
+  border-color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+  color: var(--accent-primary);
+}
+#ch-board-help, #ch-board-neighbors, .board-zoom-reset {
+  display: inline-flex; gap: 6px; align-items: center; justify-content: center;
+}
+@media (pointer: coarse) { .board-gesture-hint { display: none; } }
+@media (max-width: 600px) {
+  .board-toolbar-actions { width: 100%; }
+  .board-toolbar-actions kbd { display: none; }
+  .board-toolbar-actions > .util-btn { padding-inline: 7px; min-height: 38px; }
+  .board-toolbar-actions .board-zoom-controls { flex: 1; justify-content: space-between; }
+  .board-toolbar-actions .board-zoom-btn { min-width: 36px; }
+  .board-toolbar-actions #ch-board-help { order: 1; min-width: 38px; }
+  .board-toolbar-actions #ch-board-neighbors, .board-toolbar-actions #ch-board-isolate {
+    order: 2; flex: 1 0 auto; justify-content: center;
+  }
 }
 
 .board-canvas {
@@ -1300,12 +1323,6 @@ body.is-compact-hud .time-sep {
   display: none;
   border-color: var(--accent-primary);
   color: var(--accent-primary);
-}
-
-.board-fs-btn[aria-pressed="true"] {
-  background: var(--accent-red);
-  border-color: var(--accent-red);
-  color: #ffffff;
 }
 
 .board-node.is-selected {
@@ -3920,7 +3937,6 @@ body.clock-preview { margin: 0; display: grid; min-height: 100dvh; align-items: 
 #ch-credits-body [hidden] { display:none!important; }
 
 #ch-board-isolate { display: inline-flex; align-items: center; gap: .4rem; }
-#ch-board-isolate[aria-pressed="true"] svg { opacity: .7; }
 .board-view.is-watch-mode #ch-board-isolate,
 .board-view.is-compact .board-layout-bar { display: none; }
 .board-view.is-compact .board-node:has(.board-expand-connections) { padding-bottom: 30px; }

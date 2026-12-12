@@ -39,7 +39,21 @@
     </footer>`;
   }
 
-  const boardJumpIcon = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m10.5 6.5-5 9m8-9 5 9M7 18h10"/><circle cx="12" cy="4" r="3"/><circle cx="4" cy="18" r="3"/><circle cx="20" cy="18" r="3"/></svg>`;
+  function boardIcon(paths) {
+    return `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+  }
+
+  const boardJumpIcon = boardIcon('<path d="M12 6v4m-2 4-5 4m9-4 5 4"/><circle cx="12" cy="4" r="2.3"/><circle cx="12" cy="12" r="2.8" fill="currentColor"/><circle cx="4" cy="19" r="2.3"/><circle cx="20" cy="19" r="2.3"/>');
+  const boardIcons = {
+    fork: boardIcon('<circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="12" cy="19" r="2.5"/><path d="M5 8v1q0 3 3 3h8q3 0 3-3V8m-7 4v4"/>'),
+    hide: boardIcon('<path d="M3 3l18 18M9 5.5A10 10 0 0 1 12 5q6 0 10 7a19 19 0 0 1-3 4M6 6.5Q4 8 2 12q4 7 10 7a11 11 0 0 0 5-1.2M10 10a3 3 0 0 0 4 4"/>'),
+    show: boardIcon('<path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/>'),
+    fit: boardIcon('<path d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3M8 21H5q-2 0-2-2v-3"/><rect x="8" y="8" width="8" height="8" rx="1"/>'),
+    maximize: boardIcon('<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>'),
+    minimize: boardIcon('<path d="M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3"/>'),
+    keyboard: boardIcon('<rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h.1M8.5 9h.1M12 9h.1M15.5 9h.1M19 9h.1M5 12h.1M8.5 12h.1M12 12h.1M15.5 12h.1M19 12h.1M8 15.5h8"/>'),
+  };
+
   const boardJumpTitle = "Show connections (B) · Fullscreen connections (Shift+B or Shift+Click)";
 
   function buildShortcutMap() {
@@ -305,18 +319,19 @@
           <div class="timeline-view hidden" id="ch-timeline"><div class="timeline-spine" aria-hidden="true"></div><div class="timeline-list" id="ch-timeline-list"></div></div>
           <div class="board-view hidden" id="ch-board" aria-label="Conspiracy Board">
             <div class="board-toolbar">
-              <div class="board-toolbar-hint mono-label">CONSPIRACY BOARD // PAN &amp; ZOOM &middot; F FOCUS CARD &middot; DBL-CLICK OR V / O TO OPEN &middot; M FULL SCREEN</div>
+              <div class="board-toolbar-hint"><span id="ch-board-heading" class="mono-label">Conspiracy Board</span><span class="board-gesture-hint">Drag to pan · Scroll to zoom · Double-click to open</span></div>
               <div class="board-toolbar-actions">
                 <div class="board-zoom-controls" role="group" aria-label="Board zoom controls">
                   <button class="util-btn board-zoom-btn" id="ch-board-zoom-out" title="Zoom Out (-)" aria-label="Zoom Out">&minus;</button>
                   <span class="board-zoom-readout mono-label" id="ch-board-zoom-pct">100%</span>
                   <button class="util-btn board-zoom-btn" id="ch-board-zoom-in" title="Zoom In (+)" aria-label="Zoom In">+</button>
-                  <button class="util-btn board-zoom-reset" id="ch-board-zoom-reset" title="Zoom all the way back out / Fit all nodes (0)">FIT ALL</button>
+                  <button class="util-btn board-zoom-reset" id="ch-board-zoom-reset" title="Fit visible cards (0)" aria-keyshortcuts="0">${boardIcons.fit} Fit all</button>
                 </div>
                 <button class="util-btn hidden" type="button" id="ch-board-watch-mode" aria-pressed="false">Watch Order</button>
-                <button class="util-btn" type="button" id="ch-board-neighbors" aria-keyshortcuts="C" aria-pressed="false" title="Toggle connections only (C)">Connections only · C</button>
-                <button class="util-btn" type="button" id="ch-board-isolate" aria-keyshortcuts="H" aria-label="Hide others" aria-pressed="false" title="Hide others (H)"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span id="ch-board-hide-label">H</span></button>
-                <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" title="Toggle Full-Screen Conspiracy Board (Desktop)">&#x26F6; FULL SCREEN</button>
+                <button class="util-btn" type="button" id="ch-board-neighbors" aria-keyshortcuts="C" aria-pressed="false"><span class="board-action-icon">${boardJumpIcon}</span><span id="ch-board-connections-label">Connections</span><kbd aria-hidden="true">C</kbd></button>
+                <button class="util-btn" type="button" id="ch-board-isolate" aria-keyshortcuts="H" aria-pressed="false"><span class="board-action-icon">${boardIcons.hide}</span><span id="ch-board-hide-label">Isolate</span><kbd aria-hidden="true">H</kbd></button>
+                <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" aria-keyshortcuts="M" title="Enter fullscreen (M)">${boardIcons.maximize} Fullscreen</button>
+                <button type="button" class="util-btn" id="ch-board-help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" aria-keyshortcuts="?" aria-haspopup="dialog">${boardIcons.keyboard}</button>
               </div>
             </div>
             <div class="board-layout-bar" id="ch-board-layout-bar" role="group" aria-label="Board layout">
@@ -3916,7 +3931,8 @@
       document.body.classList.toggle("board-fullscreen-open", boardFullscreen);
       if (btn) {
         btn.setAttribute("aria-pressed", String(boardFullscreen));
-        btn.innerHTML = boardFullscreen ? "&#x2715; EXIT FULL SCREEN" : "&#x26F6; FULL SCREEN";
+        btn.innerHTML = boardFullscreen ? boardIcons.minimize + " Exit fullscreen" : boardIcons.maximize + " Fullscreen";
+        btn.title = boardFullscreen ? "Exit fullscreen (M)" : "Enter fullscreen (M)";
       }
       if (redraw && viewMode === "board") {
         requestAnimationFrame(() => renderCurrentView());
@@ -3935,15 +3951,18 @@
       const activeId = modalOpen && modalEntry ? modalEntry.id : null;
       const count = markedCards.size;
       const action = isolation ? "Restore previous view" : count ? "Hide others, keep " + count + " selected" : "Hide others";
-      $("ch-board-hide-label").textContent = isolation ? "Restore · H" : count ? count + " selected · H" : "H";
+      $("ch-board-hide-label").textContent = isolation ? "Restore" : count ? "Isolate (" + count + ")" : "Isolate";
+      $("ch-board-isolate").querySelector(".board-action-icon").innerHTML = isolation ? boardIcons.show : boardIcons.hide;
       $("ch-board-isolate").title = action + " (H)";
       $("ch-board-isolate").setAttribute("aria-label", action);
       const connections = $("ch-board-neighbors");
       const pending = pendingBoardExpansion().length;
       const label = pending ? "Expand selected (" + pending + ")" :
-        boardNeighbors ? (connectionReturnStep() ? "Back to selection" : "Show full board") : "Connections only";
-      connections.textContent = label + " · C";
-      connections.title = pending ? "Expand connections for selected cards (C)" : label + " (C)";
+        boardNeighbors ? (connectionReturnStep() ? "Back to selection" : "Full board") : "Connections";
+      $("ch-board-connections-label").textContent = label;
+      connections.querySelector(".board-action-icon").innerHTML = pending ? boardIcons.fork : boardJumpIcon;
+      connections.title = pending ? "Expand connections for selected cards (C)" :
+        !boardNeighbors ? "Show direct connections (C)" : label + " (C)";
       nodesEl.querySelectorAll(".board-node").forEach((n) => {
         const marked = markedCards.has(n.dataset.id);
         n.classList.toggle("is-marked", marked);
@@ -4527,9 +4546,7 @@
       mode.textContent = boardWatchMode ? "Dossiers" : "Watch Order";
       mode.setAttribute("aria-pressed", String(boardWatchMode));
       $("ch-board").setAttribute("aria-label", boardWatchMode ? "Watch Order Board" : "Conspiracy Board");
-      $("ch-board").querySelector(".board-toolbar-hint").textContent = boardWatchMode
-        ? "WATCH ORDER // DRAG TO PAN · WHEEL TO ZOOM · ←/→ NAVIGATE · DOUBLE-CLICK OR ENTER TO OPEN · F FOCUS · M FULL SCREEN"
-        : "CONSPIRACY BOARD // SHIFT + CLICK OR DRAG TO SELECT · F FOCUS CARD · DBL-CLICK OR V / O TO OPEN · M FULL SCREEN";
+      $("ch-board-heading").textContent = boardWatchMode ? "Watch Order" : "Conspiracy Board";
       $("ch-board-watch-panel").classList.toggle("hidden", !boardWatchMode);
       $("ch-board").classList.toggle("is-watch-mode", boardWatchMode);
       if (boardWatchMode) {
@@ -6619,6 +6636,7 @@
       shortcutList.scrollTop = 0;
     };
     $("ch-btn-shortcuts").onclick = openShortcuts;
+    $("ch-board-help").onclick = openShortcuts;
     $("ch-shortcuts-close").onclick = closeShortcuts;
     shortcuts.onclick = event => {
       if (event.target !== shortcuts) return;
@@ -6847,7 +6865,7 @@
             if (!e.repeat) visitBoardStep(e.key === "Home" ? 0 : boardStep + (e.key === "ArrowUp" ? -1 : 1));
             return;
           }
-          if (e.key === "Enter" && e.target.closest?.(".board-history, .board-expand-connections, #ch-board-neighbors, #ch-board-isolate")) return;
+          if (e.key === "Enter" && e.target.closest?.(".board-history, .board-expand-connections, .board-toolbar-actions")) return;
           if (e.key === "End") { e.preventDefault(); jumpBoardSelection(true); return; }
           if (e.key === "Enter" && !e.defaultPrevented) {
             const raw = filteredEntries[activeIndex];
