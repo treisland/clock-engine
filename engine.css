@@ -3855,3 +3855,29 @@ body.clock-preview { margin: 0; display: grid; min-height: 100dvh; align-items: 
 .board-view.is-compact .board-node:has(.board-expand-connections) { padding-bottom: 30px; }
 .board-view.is-compact .board-node-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .board-view.is-compact .board-node-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.board-selection-box {
+  position: absolute;
+  pointer-events: none;
+  z-index: 20;
+  border: 1px solid var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+}
+.board-node.is-marked {
+  outline: 3px solid var(--accent-primary);
+  outline-offset: 3px;
+}
+.board-node.is-marked::after {
+  content: "✓";
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  border-radius: 50%;
+  width: 22px;
+  line-height: 22px;
+  text-align: center;
+  background: var(--accent-primary);
+  color: #080c14;
+  font-weight: bold;
+  pointer-events: none;
+}

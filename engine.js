@@ -247,7 +247,7 @@
                 </div>
                 <button class="util-btn hidden" type="button" id="ch-board-watch-mode" aria-pressed="false">Watch Order</button>
                 <button class="util-btn" type="button" id="ch-board-neighbors" aria-keyshortcuts="C" aria-pressed="false" title="Toggle connections only (C)">Connections only · C</button>
-                <button class="util-btn" type="button" id="ch-board-isolate" aria-keyshortcuts="H" aria-label="Hide others" aria-pressed="false" title="Hide others (H)"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg> H</button>
+                <button class="util-btn" type="button" id="ch-board-isolate" aria-keyshortcuts="H" aria-label="Hide others" aria-pressed="false" title="Hide others (H)"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span id="ch-board-hide-label">H</span></button>
                 <button class="util-btn board-fs-btn" id="ch-board-fs" aria-pressed="false" title="Toggle Full-Screen Conspiracy Board (Desktop)">&#x26F6; FULL SCREEN</button>
               </div>
             </div>
@@ -508,6 +508,7 @@
             <div class="shortcut-row"><span>Board: Zoom In / Out / Fit All</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
             <div class="shortcut-row"><span>Pin / Unpin Open or Focused Board Dossier</span><span><kbd>P</kbd></span></div>
             <div class="shortcut-row"><span>Board: Toggle compact connections</span><span><kbd>C</kbd></span></div>
+            <div class="shortcut-row"><span>Board: Select multiple cards</span><span><kbd>Shift</kbd> + click or drag</span></div>
             <div class="shortcut-row"><span>Board: Hide others / restore view</span><span><kbd>H</kbd></span></div>
             <div class="shortcut-row"><span>Board: Toggle Pinned Filter</span><span><kbd>Shift+P</kbd></span></div>
             <div class="shortcut-row"><span>Board: Toggle Full Screen</span><span><kbd>M</kbd></span></div>
@@ -627,6 +628,7 @@
     let boardNeighbors = null;
     let boardSavedCamera = null;
     let isolation = null;
+    let markedCards = new Set();
     let boardWatchBranch = "";
     let boardWatchSelection = null;
     let boardWatchZoom = 1;
@@ -3845,7 +3847,13 @@
       const modalEl = $("ch-modal");
       const modalOpen = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
       const activeId = modalOpen && modalEntry ? modalEntry.id : null;
+      const count = markedCards.size;
+      const action = isolation ? "Restore previous view" : count ? "Hide others, keep " + count + " selected" : "Hide others";
+      $("ch-board-hide-label").textContent = isolation ? "Restore · H" : count ? count + " selected · H" : "H";
+      $("ch-board-isolate").title = action + " (H)";
+      $("ch-board-isolate").setAttribute("aria-label", action);
       nodesEl.querySelectorAll(".board-node").forEach((n) => {
+        n.classList.toggle("is-marked", markedCards.has(n.dataset.id));
         n.classList.toggle("is-selected", Boolean(activeId && n.dataset.id === activeId));
         n.classList.toggle("is-focused", Boolean(focusedBoardNodeId && n.dataset.id === focusedBoardNodeId));
       });
@@ -3897,7 +3905,7 @@
       const canvasEl = $("ch-board-canvas");
       if (!canvasEl) return;
       focusedBoardNodeId = null;
-      if (isolation) return focusBoardNode(isolation.id, animate);
+      if (isolation && !isolation.group) return focusBoardNode(isolation.id, animate);
       const coords = Object.values(boardPosMap);
       const viewW = canvasEl.clientWidth || 960;
       const viewH = canvasEl.clientHeight || 520;
@@ -3928,7 +3936,7 @@
       const contentH = Math.max(220, maxY - minY);
       const pad = 24;
       const fitScale = Math.max(
-        boardNeighbors ? 0.05 : BOARD_MIN_SCALE,
+        boardNeighbors || isolation ? 0.05 : BOARD_MIN_SCALE,
         Math.min(1, (viewW - pad * 2) / contentW, (viewH - pad * 2) / contentH)
       );
       boardScale = fitScale;
@@ -4375,6 +4383,7 @@
     }
 
     function clearBoardModes() {
+      markedCards.clear();
       boardNeighbors = null;
       boardSavedCamera = null;
       isolation = null;
@@ -4411,7 +4420,7 @@
       $("ch-board").setAttribute("aria-label", boardWatchMode ? "Watch Order Board" : "Conspiracy Board");
       $("ch-board").querySelector(".board-toolbar-hint").textContent = boardWatchMode
         ? "WATCH ORDER // DRAG TO PAN · WHEEL TO ZOOM · ←/→ NAVIGATE · DOUBLE-CLICK OR ENTER TO OPEN · F FOCUS · M FULL SCREEN"
-        : "CONSPIRACY BOARD // PAN & ZOOM · F FOCUS CARD · DBL-CLICK OR V / O TO OPEN · M FULL SCREEN";
+        : "CONSPIRACY BOARD // SHIFT + CLICK OR DRAG TO SELECT · F FOCUS CARD · DBL-CLICK OR V / O TO OPEN · M FULL SCREEN";
       $("ch-board-watch-panel").classList.toggle("hidden", !boardWatchMode);
       $("ch-board").classList.toggle("is-watch-mode", boardWatchMode);
       if (boardWatchMode) {
@@ -4445,16 +4454,17 @@
           if (boardNeighbors.has(id)) neighbors.add(entry.id);
         });
       });
-      const visibleNode = entry => isolation ? entry.id === isolation.id :
+      const visibleNode = entry => isolation ? (isolation.group ? isolation.ids.has(entry.id) && !isLocked(entry) : entry.id === isolation.id) :
         !boardNeighbors || (!isLocked(entry) && neighbors.has(entry.id));
       const visible = entries.filter(visibleNode);
+      for (const id of markedCards) {
+        if (!unlocked(id) || !visibleNode(byId.get(id))) markedCards.delete(id);
+      }
       if ((boardNeighbors || isolation) && !visible.includes(entries[activeIndex])) {
         activeIndex = entries.indexOf(visible[0]);
       }
       const isolateButton = $("ch-board-isolate");
       isolateButton.disabled = !entries.some(entry => !isLocked(entry));
-      isolateButton.title = isolation ? "Restore previous view (H)" : "Hide others (H)";
-      isolateButton.setAttribute("aria-label", isolation ? "Restore previous view" : "Hide others");
       isolateButton.setAttribute("aria-pressed", String(Boolean(isolation)));
       $("ch-board").classList.toggle("is-compact", Boolean(isolation || boardNeighbors));
       const neighborsButton = $("ch-board-neighbors");
@@ -4735,6 +4745,10 @@
         node.addEventListener("click", (e) => {
           e.stopPropagation();
           if (nodeMoved) { nodeMoved = false; return; }
+          if (!isolation && markedCards.size) {
+            markedCards.clear();
+            syncSelectedBoardNode();
+          }
           activeIndex = idx;
           const modalEl = $("ch-modal");
           const drawerOpen = modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing");
@@ -4779,7 +4793,7 @@
       entries.forEach((d) => {
         (d.connections || []).forEach((cid) => {
           const target = byId.get(cid);
-          if (isolation || !posMap[d.id] || !target || !posMap[cid] || isLocked(d) || isLocked(target) || nodeEls[d.id]?.hidden || nodeEls[cid]?.hidden) return;
+          if (!posMap[d.id] || !target || !posMap[cid] || isLocked(d) || isLocked(target) || nodeEls[d.id]?.hidden || nodeEls[cid]?.hidden) return;
           const relation = connectionDetails(d, target);
           if (isLocked(relation)) return;
           const pairKey = [d.id, cid].sort().join("::");
@@ -5961,10 +5975,13 @@
       const camera = boardCamera();
       activeIndex = filteredEntries.indexOf(first);
       if (key === "h") {
-        isolation = { id: first.id, camera, neighbors: boardNeighbors,
-          ids: new Set(filteredEntries.filter(canSelectBoardEntry).map(entry => entry.id)) };
+        const group = markedCards.size > 0;
+        const id = group && !markedCards.has(first.id) ? markedCards.values().next().value : first.id;
+        isolation = { id, group, camera, neighbors: boardNeighbors,
+          ids: group ? new Set(markedCards) : new Set(filteredEntries.filter(canSelectBoardEntry).map(entry => entry.id)) };
         boardNeighbors = null;
       } else {
+        markedCards.clear();
         boardSavedCamera ||= isolation?.camera || camera;
         isolation = null;
         boardNeighbors = new Set([first.id]);
@@ -6031,7 +6048,7 @@
     function selectBoardIndex(index) {
       activeIndex = index;
       const id = filteredEntries[index].id;
-      if (isolation) {
+      if (isolation && !isolation.group) {
         isolation.id = id;
         redrawBoardMode();
       } else focusBoardNode(id, true);
@@ -6074,6 +6091,67 @@
         zoomBoardAt(factor, e.clientX, e.clientY, false);
       }, { passive: false });
 
+      // Capture before card dragging or canvas panning. Screen coordinates also
+      // account for the current zoom, scroll position and fullscreen transform.
+      boardCanvasEl.addEventListener("pointerdown", (e) => {
+        if (!e.shiftKey || e.button !== 0 || viewMode !== "board" || boardWatchMode ||
+            isolation || e.target.closest("button")) return;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        const card = e.target.closest(".board-node:not(.is-spoiled)");
+        const before = markedCards;
+        const bounds = boardCanvasEl.getBoundingClientRect();
+        const candidates = Array.from(boardCanvasEl.querySelectorAll(".board-node:not(.is-spoiled):not([hidden])"),
+          node => ({ id: node.dataset.id, rect: node.getBoundingClientRect() }));
+        const box = document.createElement("div");
+        box.className = "board-selection-box";
+        boardCanvasEl.setPointerCapture(e.pointerId);
+        function move(ev) {
+          if (ev.pointerId !== e.pointerId) return;
+          if (!box.isConnected) {
+            if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
+            boardCanvasEl.appendChild(box);
+          }
+          const x = Math.max(bounds.left, Math.min(bounds.right, ev.clientX));
+          const y = Math.max(bounds.top, Math.min(bounds.bottom, ev.clientY));
+          const left = Math.min(e.clientX, x), top = Math.min(e.clientY, y);
+          const right = Math.max(e.clientX, x), bottom = Math.max(e.clientY, y);
+          Object.assign(box.style, {
+            left: (left - bounds.left - boardCanvasEl.clientLeft) + "px",
+            top: (top - bounds.top - boardCanvasEl.clientTop) + "px",
+            width: (right - left) + "px", height: (bottom - top) + "px",
+          });
+          const next = new Set(before);
+          for (const { id, rect } of candidates) {
+            if (rect.right >= left && rect.left <= right && rect.bottom >= top && rect.top <= bottom) next.add(id);
+          }
+          if (next.size !== markedCards.size || [...next].some(id => !markedCards.has(id))) {
+            markedCards = next;
+            syncSelectedBoardNode();
+          }
+        }
+        function finish(ev) {
+          if (ev.pointerId !== e.pointerId) return;
+          if (ev.type !== "pointerup") markedCards = before;
+          else if (!box.isConnected && card) {
+            const id = card.dataset.id;
+            if (markedCards.has(id)) markedCards.delete(id);
+            else markedCards.add(id);
+          }
+          box.remove();
+          boardCanvasEl.removeEventListener("pointermove", move);
+          boardCanvasEl.removeEventListener("pointerup", finish);
+          boardCanvasEl.removeEventListener("lostpointercapture", finish);
+          if (markedCards.size && !markedCards.has(filteredEntries[activeIndex]?.id)) {
+            activeIndex = filteredEntries.findIndex(entry => markedCards.has(entry.id));
+          }
+          syncSelectedBoardNode();
+        }
+        boardCanvasEl.addEventListener("pointermove", move);
+        boardCanvasEl.addEventListener("pointerup", finish);
+        boardCanvasEl.addEventListener("lostpointercapture", finish);
+      }, true);
+
       boardCanvasEl.addEventListener("pointerdown", (e) => {
         if (viewMode !== "board" || e.button !== 0) return;
         if (e.target && e.target.closest && e.target.closest(".board-node, .board-empty")) return;
@@ -6093,7 +6171,12 @@
           boardPanY = origPanY + (ev.clientY - startY);
           applyBoardTransform(false);
         }
-        function onPanUp() {
+        function onPanUp(ev) {
+          if (!isolation && markedCards.size && ev.type === "pointerup" &&
+              Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) {
+            markedCards.clear();
+            syncSelectedBoardNode();
+          }
           boardCanvasEl.classList.remove("is-panning");
           window.removeEventListener("pointermove", onPanMove);
           window.removeEventListener("pointerup", onPanUp);
@@ -6218,6 +6301,9 @@
         $("ch-shortcuts-modal").classList.add("hidden");
         if (!hadOverlay && !hubHomeActive && viewMode === "board" && (isolation || boardNeighbors)) {
           if (!e.repeat) toggleBoardMode(isolation ? "h" : "c");
+        } else if (!hadOverlay && markedCards.size) {
+          markedCards.clear();
+          syncSelectedBoardNode();
         } else if (!hadOverlay && boardFullscreen) setBoardFullscreen(false);
         return;
       }
