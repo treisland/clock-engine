@@ -3744,3 +3744,17 @@ body.board-fullscreen-open {
   text-anchor: middle;
   font: 600 13px monospace;
 }
+
+/* Keep narrow screens stacked even when desktop artwork is on the left. */
+@media (min-width: 721px) {
+  .dossier-card.has-left-art { flex-direction: row; }
+  .dossier-card.has-left-art .card-media { width: 42%; height: auto; }
+  .dossier-card.has-left-art .card-body { min-width: 0; overflow-wrap: anywhere; padding: 18px 12px 42px; }
+  .dossier-card.has-left-art .card-emblem { display: none; }
+  .dossier-card.has-left-art .card-type-pill { max-width: calc(100% - 24px); white-space: normal; }
+  .dossier-card.has-left-art .variant-toggle { flex-wrap: wrap; max-width: 90%; }
+}
+.modal-card-back:not(.is-portrait-modal) .modal-hero { flex-shrink: 0; }
+body.clock-preview { margin: 0; display: grid; min-height: 100dvh; align-items: center; overflow-x: hidden; }
+.clock-preview > .carousel-viewport { width: 100vw; padding-inline: 0; }
+.clock-preview .dossier-card { transition: none; }
