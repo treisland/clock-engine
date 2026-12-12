@@ -507,7 +507,7 @@
             <div class="shortcut-row"><span>Board: Focus / Unfocus Card</span><span><kbd>F</kbd></span></div>
             <div class="shortcut-row"><span>Board: Zoom In / Out / Fit All</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></span></div>
             <div class="shortcut-row"><span>Pin / Unpin Open or Focused Board Dossier</span><span><kbd>P</kbd></span></div>
-            <div class="shortcut-row"><span>Board: Toggle compact connections</span><span><kbd>C</kbd></span></div>
+            <div class="shortcut-row"><span>Board: Expand selected connections / restore</span><span><kbd>C</kbd></span></div>
             <div class="shortcut-row"><span>Board: Select multiple cards</span><span><kbd>Shift</kbd> + click or drag</span></div>
             <div class="shortcut-row"><span>Board: Hide others / restore view</span><span><kbd>H</kbd></span></div>
             <div class="shortcut-row"><span>Board: Toggle Pinned Filter</span><span><kbd>Shift+P</kbd></span></div>
@@ -626,7 +626,7 @@
     let boardFullscreen = false;
     let boardWatchMode = false;
     let boardNeighbors = null;
-    let boardSavedCamera = null;
+    let boardReturn = null;
     let isolation = null;
     let markedCards = new Set();
     let boardWatchBranch = "";
@@ -3841,6 +3841,10 @@
       }
     }
 
+    function pendingBoardExpansion() {
+      return [...markedCards].filter(id => !boardNeighbors?.has(id));
+    }
+
     function syncSelectedBoardNode() {
       const nodesEl = $("ch-board-nodes");
       if (!nodesEl) return;
@@ -3852,8 +3856,17 @@
       $("ch-board-hide-label").textContent = isolation ? "Restore · H" : count ? count + " selected · H" : "H";
       $("ch-board-isolate").title = action + " (H)";
       $("ch-board-isolate").setAttribute("aria-label", action);
+      const connections = $("ch-board-neighbors");
+      const pending = pendingBoardExpansion().length;
+      const label = pending ? "Expand selected (" + pending + ")" :
+        boardNeighbors ? (boardReturn?.isolation ? "Back to selection" : "Show full board") : "Connections only";
+      connections.textContent = label + " · C";
+      connections.title = pending ? "Expand connections for selected cards (C)" : label + " (C)";
       nodesEl.querySelectorAll(".board-node").forEach((n) => {
-        n.classList.toggle("is-marked", markedCards.has(n.dataset.id));
+        const marked = markedCards.has(n.dataset.id);
+        n.classList.toggle("is-marked", marked);
+        const expand = n.querySelector(".board-expand-connections");
+        if (expand) expand.textContent = marked && pending > 1 ? "Expand selected (" + pending + ")" : "Expand connections";
         n.classList.toggle("is-selected", Boolean(activeId && n.dataset.id === activeId));
         n.classList.toggle("is-focused", Boolean(focusedBoardNodeId && n.dataset.id === focusedBoardNodeId));
       });
@@ -4385,7 +4398,7 @@
     function clearBoardModes() {
       markedCards.clear();
       boardNeighbors = null;
-      boardSavedCamera = null;
+      boardReturn = null;
       isolation = null;
     }
 
@@ -4469,7 +4482,6 @@
       $("ch-board").classList.toggle("is-compact", Boolean(isolation || boardNeighbors));
       const neighborsButton = $("ch-board-neighbors");
       neighborsButton.disabled = !boardNeighbors && !entries.some(entry => !isLocked(entry));
-      neighborsButton.textContent = boardNeighbors ? "Show full board · C" : "Connections only · C";
       neighborsButton.setAttribute("aria-pressed", String(Boolean(boardNeighbors)));
       const nodeCount = `${pad2(visible.length)} ${visible.length === 1 ? "NODE" : "NODES"}`;
       $("ch-counter").textContent = nodeCount;
@@ -4534,7 +4546,10 @@
         const rings = Math.ceil((Math.sqrt(visible.length) - 1) / 2);
         width = Math.max(width, (rings * 2 + 1) * 232);
         totalH = Math.max(totalH, (rings * 2 + 1) * 230);
-        compactBoardPositions(visible.map(entry => entry.id), anchor, posMap, width, totalH);
+        const ids = visible.map(entry => entry.id);
+        // Keep selected roots together on the inner rings.
+        if (boardNeighbors) ids.sort((a, b) => Number(boardNeighbors.has(b)) - Number(boardNeighbors.has(a)));
+        compactBoardPositions(ids, anchor, posMap, width, totalH);
       } else if (boardLayout === "timeline") {
         const sortedPairs = entries
           .map((d, idx) => ({
@@ -4774,9 +4789,13 @@
         if (boardNeighbors && !boardNeighbors.has(d.id)) {
           const expand = document.createElement("button");
           expand.className = "util-btn board-expand-connections";
-          expand.textContent = "Expand connections";
           expand.onclick = (event) => {
             event.stopPropagation();
+            if (markedCards.has(d.id)) {
+              toggleBoardMode("c");
+              focusBoardNodeDom(d.id);
+              return;
+            }
             boardNeighbors.add(d.id);
             redrawBoardMode();
             focusBoardNodeDom(d.id);
@@ -5955,7 +5974,7 @@
       $("ch-board-strings").animate([{ opacity: 0 }, { opacity: 1 }], timing);
     }
 
-    function toggleBoardMode(key) {
+    function toggleBoardMode(key, restoreOnly = false) {
       if (key === "h" && isolation) {
         const { camera, neighbors } = isolation;
         isolation = null;
@@ -5964,9 +5983,18 @@
         return;
       }
       if (key === "c" && boardNeighbors) {
-        const camera = boardSavedCamera;
-        clearBoardModes();
-        redrawBoardMode(camera);
+        const pending = pendingBoardExpansion();
+        if (!restoreOnly && pending.length) {
+          for (const id of pending) boardNeighbors.add(id);
+          redrawBoardMode();
+          return;
+        }
+        const previous = boardReturn;
+        boardNeighbors = null;
+        isolation = previous.isolation;
+        boardReturn = previous.parent;
+        markedCards = previous.selection;
+        redrawBoardMode(previous.camera);
         return;
       }
       const selected = filteredEntries[activeIndex];
@@ -5981,10 +6009,17 @@
           ids: group ? new Set(markedCards) : new Set(filteredEntries.filter(canSelectBoardEntry).map(entry => entry.id)) };
         boardNeighbors = null;
       } else {
-        markedCards.clear();
-        boardSavedCamera ||= isolation?.camera || camera;
+        const roots = markedCards.size ? new Set(markedCards) : new Set([first.id]);
+        if (isolation?.group || !boardReturn) {
+          boardReturn = {
+            camera: isolation && !isolation.group ? isolation.camera : camera,
+            isolation: isolation?.group ? isolation : null,
+            parent: boardReturn,
+            selection: new Set(markedCards),
+          };
+        }
         isolation = null;
-        boardNeighbors = new Set([first.id]);
+        boardNeighbors = roots;
       }
       redrawBoardMode();
     }
@@ -6300,7 +6335,7 @@
         if ($("ch-about-modal")) $("ch-about-modal").classList.add("hidden");
         $("ch-shortcuts-modal").classList.add("hidden");
         if (!hadOverlay && !hubHomeActive && viewMode === "board" && (isolation || boardNeighbors)) {
-          if (!e.repeat) toggleBoardMode(isolation ? "h" : "c");
+          if (!e.repeat) toggleBoardMode(isolation ? "h" : "c", true);
         } else if (!hadOverlay && markedCards.size) {
           markedCards.clear();
           syncSelectedBoardNode();
