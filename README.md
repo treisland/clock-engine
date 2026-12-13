@@ -1,4 +1,4 @@
-# CLOCK-ENGINE
+# Loregonize Engine
 
 Shared UI engine (`engine.css` + `engine.js`) powering `lore-clock`, `avengers-doomsday-countdown`, and `briefing-clock` via `ClockHub.init(config)`.
 
