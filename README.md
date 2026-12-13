@@ -3,6 +3,8 @@
 Shared UI engine (`engine.css` + `engine.js`) powering `lore-clock`, `avengers-doomsday-countdown`, and `briefing-clock` via `ClockHub.init(config)`.
 
 ## CDN Usage
+
+Loregonize Engine is distributed from the existing `treisland/clock-engine` address. Use a release tag or commit in embed URLs. Published embeds and offline builds can keep their existing pinned URLs and `ClockHub.init(config)` integration.
 ```html
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/treisland/clock-engine@v1.15.0/engine.css" />
 <div id="clock-hub-root"></div>
