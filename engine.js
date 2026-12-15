@@ -526,6 +526,116 @@
     const prefix = cfg.storagePrefix || "clockhub";
     const $ = (id) => document.getElementById(id);
     const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // One preference per collection, with independent sizes for each presentation.
+    const layouts = ["grid", "list", "carousel"];
+    const preferences = new Map();
+    function preference(section) {
+      if (!preferences.has(section)) {
+        let data;
+        try { data = JSON.parse(localStorage.getItem(prefix + ":layout:" + section)); } catch {}
+        const state = { mode: layouts.includes(data?.mode) ? data.mode : "grid" };
+        for (const mode of layouts) {
+          const size = data?.[mode];
+          state[mode] = Number.isInteger(size) && size >= 0 && size <= 100 ? size : 45;
+        }
+        preferences.set(section, state);
+      }
+      return preferences.get(section);
+    }
+
+    function sizeCollection(root, state) {
+      const size = state[state.mode];
+      root.dataset.layout = state.mode;
+      root.style.setProperty("--tile-width", (136 + size * 2.4) + "px");
+      root.style.setProperty("--row-height", (56 + size * .92) + "px");
+      root.style.setProperty("--slide-width", (48 + size * .43) + "%");
+    }
+
+    function layoutBar(section, root, onChange) {
+      const state = preference(section);
+      const bar = document.createElement("div");
+      bar.className = "layout-bar";
+      bar.dataset.section = section;
+      const icons = [
+        "M2 2h8v8H2z M14 2h8v8h-8z M2 14h8v8H2z M14 14h8v8h-8z",
+        "M2 5h2m3 0h15M2 12h2m3 0h15M2 19h2m3 0h15",
+        "M6 4h12v16H6z M3 6H1v12h2 M21 6h2v12h-2"
+      ];
+      bar.innerHTML = `<div role="group" aria-label="${section} layout">${layouts.map((mode,i) =>
+        `<button type="button" data-mode="${mode}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i]}"/></svg>${mode}</button>`).join("")}</div>
+        <div class="layout-size"><button type="button" aria-label="Decrease size">−</button>
+        <input type="range" min="0" max="100" title="Double-click to reset size">
+        <button type="button" aria-label="Increase size">+</button></div>`;
+      const range = bar.querySelector("input");
+      const modes = bar.querySelectorAll("[data-mode]");
+      function sync() {
+        sizeCollection(root, state);
+        modes.forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.mode === state.mode)));
+        range.value = state[state.mode];
+        range.setAttribute("aria-label", section + " " + state.mode + " size");
+      }
+      bar.addEventListener("layout-sync", sync);
+      function change(mode, size) {
+        const previous = state.mode;
+        state.mode = mode;
+        if (size != null) state[mode] = Math.max(0, Math.min(100, size));
+        try { localStorage.setItem(prefix + ":layout:" + section, JSON.stringify(state)); } catch {}
+        document.querySelectorAll(`.layout-bar[data-section="${section}"]`).forEach(el => el.dispatchEvent(new Event("layout-sync")));
+        onChange?.(mode, previous);
+      }
+      modes.forEach(btn => btn.onclick = () => change(btn.dataset.mode));
+      range.oninput = () => change(state.mode, range.valueAsNumber);
+      range.ondblclick = () => change(state.mode, 45);
+      range.previousElementSibling.onclick = () => change(state.mode, range.valueAsNumber - 10);
+      range.nextElementSibling.onclick = () => change(state.mode, range.valueAsNumber + 10);
+      sync();
+      return bar;
+    }
+
+    // Native scroll snap keeps touch, keyboard and lazy image loading in the browser.
+    function mountCollections(root, section, selector) {
+      const lanes = root.querySelectorAll(selector);
+      if (!lanes.length) return;
+      root.prepend(layoutBar(section, root));
+      lanes.forEach(lane => {
+        if (!lane.children.length) return;
+        const frame = document.createElement("div");
+        frame.className = "layout-frame";
+        lane.before(frame);
+        frame.append(lane);
+        lane.classList.add("layout-lane");
+        if (lane.children.length < 2) return;
+        const nav = document.createElement("div");
+        nav.className = "layout-nav";
+        nav.innerHTML = '<button type="button" aria-label="Previous slide">‹</button><span></span><button type="button" aria-label="Next slide">›</button>';
+        frame.append(nav);
+        const count = lane.children.length;
+        let index = 0;
+        function update(next) {
+          index = (next + count) % count;
+          nav.children[1].textContent = (index + 1) + " / " + count;
+        }
+        function move(step) {
+          update(index + step);
+          const stride = lane.children[1].offsetLeft - lane.children[0].offsetLeft;
+          lane.scrollTo({ left: index * stride, behavior: reducedMotion ? "instant" : "smooth" });
+        }
+        update(0);
+        nav.firstElementChild.onclick = () => move(-1);
+        nav.lastElementChild.onclick = () => move(1);
+        lane.addEventListener("scroll", () => {
+          const stride = lane.children[1].offsetLeft - lane.children[0].offsetLeft;
+          if (stride > 0) update(Math.round(lane.scrollLeft / stride));
+        });
+        frame.addEventListener("keydown", e => {
+          if (root.dataset.layout !== "carousel" || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          move(e.key === "ArrowLeft" ? -1 : 1);
+        });
+      });
+    }
+
     let toastTimer = null;
 
     function showToast(msg) {
@@ -2276,6 +2386,7 @@
         });
         body.appendChild(dSec);
       }
+      mountCollections(body, "catalog", ".show-grid, .people-grid, .dossier-search-grid, .continue-briefing-grid, .following-grid");
     }
 
     function focusCatalogPoster(poster) {
