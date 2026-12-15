@@ -291,7 +291,6 @@
               <select id="ch-sector-select" class="hud-select compact" aria-label="Filter by zone"></select>
               ${gateHtml}
               <div class="view-toggle" role="group" aria-label="View mode">
-                <button class="util-btn active" id="ch-view-carousel">CAROUSEL</button>
                 <button class="util-btn" id="ch-view-timeline">TIMELINE</button>
                 <button class="util-btn" id="ch-view-board">BOARD</button>
                 <button class="util-btn hidden" id="ch-view-episodes">EPISODES</button>
@@ -300,6 +299,7 @@
               <button class="util-btn" id="ch-btn-autoplay" aria-pressed="false">AUTO-PLAY</button>
             </div>
           </div>
+          <div id="ch-record-layout"></div>
           <div class="sub-toolbar">
             <div class="nav-hints">
               <span class="hint-chip"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> Navigate</span>
@@ -661,6 +661,163 @@
     let archiveRequest = 0;
     let archivePending = false;
     const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // One preference per collection, with independent sizes for each presentation.
+    const layouts = ["grid", "list", "carousel"];
+    const preferences = new Map();
+    function preference(section) {
+      if (!preferences.has(section)) {
+        let data;
+        try {
+          data = JSON.parse(localStorage.getItem(prefix + ":layout:" + section));
+          if (!data && section === "seasons") {
+            data = { mode: localStorage.getItem(prefix + "_season_layout")?.toLowerCase() };
+          }
+        } catch {}
+        const state = { mode: layouts.includes(data?.mode) ? data.mode : "grid" };
+        for (const mode of layouts) {
+          const size = data?.[mode];
+          state[mode] = Number.isInteger(size) && size >= 0 && size <= 100 ? size : 45;
+        }
+        preferences.set(section, state);
+      }
+      return preferences.get(section);
+    }
+
+    function sizeCollection(root, state) {
+      const size = state[state.mode];
+      root.dataset.layout = state.mode;
+      root.style.setProperty("--tile-width", (136 + size * 2.4) + "px");
+      root.style.setProperty("--row-height", (56 + size * .92) + "px");
+      root.style.setProperty("--slide-width", (48 + size * .43) + "%");
+    }
+
+    function layoutBar(section, root, onChange) {
+      const state = preference(section);
+      const bar = document.createElement("div");
+      bar.className = "layout-bar";
+      bar.dataset.section = section;
+      const icons = [
+        "M2 2h8v8H2z M14 2h8v8h-8z M2 14h8v8H2z M14 14h8v8h-8z",
+        "M2 5h2m3 0h15M2 12h2m3 0h15M2 19h2m3 0h15",
+        "M6 4h12v16H6z M3 6H1v12h2 M21 6h2v12h-2"
+      ];
+      bar.innerHTML = `<div role="group" aria-label="${section} layout">${layouts.map((mode,i) =>
+        `<button type="button" data-mode="${mode}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i]}"/></svg>${mode}</button>`).join("")}</div>
+        <div class="layout-size"><button type="button" aria-label="Decrease size">−</button>
+        <input type="range" min="0" max="100" title="Double-click to reset size">
+        <button type="button" aria-label="Increase size">+</button></div>`;
+      const range = bar.querySelector("input");
+      const modes = bar.querySelectorAll("[data-mode]");
+      function sync() {
+        const changed = root.dataset.layout && root.dataset.layout !== state.mode;
+        sizeCollection(root, state);
+        if (changed) {
+          root.querySelectorAll(".layout-lane").forEach(lane => lane.dispatchEvent(new Event("layout-changed")));
+          if (!reducedMotion) root.animate([{ opacity: .7 }, { opacity: 1 }], { duration: 160 });
+        }
+        modes.forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.mode === state.mode)));
+        range.value = state[state.mode];
+        range.setAttribute("aria-label", section + " " + state.mode + " size");
+      }
+      bar.addEventListener("layout-sync", sync);
+      function change(mode, size) {
+        state.mode = mode;
+        if (size != null) state[mode] = Math.max(0, Math.min(100, size));
+        try { localStorage.setItem(prefix + ":layout:" + section, JSON.stringify(state)); } catch {}
+        document.querySelectorAll(`.layout-bar[data-section="${section}"]`).forEach(el => el.dispatchEvent(new Event("layout-sync")));
+        onChange?.(mode);
+      }
+      modes.forEach(btn => btn.onclick = () => change(btn.dataset.mode));
+      range.oninput = () => change(state.mode, range.valueAsNumber);
+      range.ondblclick = () => change(state.mode, 45);
+      range.previousElementSibling.onclick = () => change(state.mode, range.valueAsNumber - 10);
+      range.nextElementSibling.onclick = () => change(state.mode, range.valueAsNumber + 10);
+      sync();
+      return bar;
+    }
+
+    function bindGridZoom(target, root, bar) {
+      target.addEventListener("wheel", event => {
+        if (root.dataset.layout !== "grid" || !event.ctrlKey || !event.deltaY) return;
+        event.preventDefault();
+        const range = bar.querySelector("input");
+        range.value = range.valueAsNumber - Math.sign(event.deltaY) * 5;
+        range.dispatchEvent(new Event("input"));
+      }, { passive: false });
+    }
+
+    // Native scroll snap keeps touch, keyboard and lazy image loading in the browser.
+    function mountCollections(root, section, selector) {
+      const lanes = root.querySelectorAll(selector);
+      if (!lanes.length) return;
+      const bar = layoutBar(section, root);
+      root.prepend(bar);
+      lanes.forEach(lane => {
+        if (!lane.children.length) return;
+        const frame = document.createElement("div");
+        frame.className = "layout-frame";
+        lane.before(frame);
+        frame.append(lane);
+        lane.classList.add("layout-lane");
+        bindGridZoom(lane, root, bar);
+        if (lane.children.length < 2) return;
+        const nav = document.createElement("div");
+        nav.className = "layout-nav";
+        nav.innerHTML = '<button type="button" aria-label="Previous slide">‹</button><span></span><button type="button" aria-label="Next slide">›</button>';
+        frame.append(nav);
+        let slides = Array.from(lane.children);
+        let count = slides.length;
+        let index = 0;
+        function update(next) {
+          if (!count) return;
+          index = (next + count) % count;
+          nav.children[1].textContent = (index + 1) + " / " + count;
+        }
+        function move(step) {
+          if (count < 2) return;
+          update(index + step);
+          const stride = slides[1].offsetLeft - slides[0].offsetLeft;
+          lane.scrollTo({ left: index * stride, behavior: reducedMotion ? "instant" : "smooth" });
+        }
+        update(0);
+        lane.addEventListener("focusin", event => {
+          if (root.dataset.layout === "carousel") return;
+          const focused = slides.findIndex(slide => slide.contains(event.target));
+          if (focused >= 0) update(focused);
+        });
+        lane.addEventListener("layout-changed", () => {
+          if (root.dataset.layout === "carousel" && count > 1) {
+            lane.scrollLeft = index * (slides[1].offsetLeft - slides[0].offsetLeft);
+          }
+        });
+        lane.addEventListener("slides-filtered", () => {
+          slides = Array.from(lane.children).filter(el => !el.classList.contains("hidden"));
+          count = slides.length;
+          nav.classList.toggle("hidden", count < 2);
+          lane.scrollLeft = 0;
+          update(0);
+        });
+        nav.firstElementChild.onclick = () => move(-1);
+        nav.lastElementChild.onclick = () => move(1);
+        lane.addEventListener("scroll", () => {
+          if (count < 2 || root.dataset.layout !== "carousel") return;
+          const stride = slides[1].offsetLeft - slides[0].offsetLeft;
+          if (stride > 0) update(Math.round(lane.scrollLeft / stride));
+        });
+        frame.addEventListener("keydown", e => {
+          if (root.dataset.layout !== "carousel" || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          move(e.key === "ArrowLeft" ? -1 : 1);
+          if (lane.contains(e.target)) {
+            const slide = slides[index];
+            const target = slide.matches("button,[tabindex]") ? slide : slide.querySelector("[tabindex],button");
+            target?.focus({ preventScroll: true });
+          }
+        });
+      });
+    }
+
     let toastTimer = null;
 
     function showToast(msg) {
@@ -689,7 +846,7 @@
       ? Infinity
       : gateValue;
     let searchQuery = "";
-    let viewMode = "carousel";
+    let viewMode = cfg.preview ? "carousel" : preference("records").mode;
     let filteredEntries = [];
     let activeIndex = 0;
     let autoplayTimer = null;
@@ -1746,6 +1903,7 @@
       bodyEl.innerHTML = sectionsHtml + '<p id="ch-credit-empty" role="status">No matching credits</p>';
       filterCredits();
 
+      mountCollections(bodyEl, "credits", ".credits-grid");
       bodyEl.querySelectorAll(".credit-card").forEach((card) => {
         const pid = card.dataset.personId;
         const activate = () => openPersonModal(pid);
@@ -1922,10 +2080,14 @@
         }
       };
 
+      tile.querySelectorAll(".show-tile-actions button").forEach(button => {
+        button.setAttribute("aria-label", button.title || ("Open " + c.title));
+      });
       const extraAction = catalogItemAction?.(c);
       if (extraAction) tile.querySelector(".show-tile-actions").append(extraAction);
 
       const coverEl = tile.querySelector(".show-tile-cover");
+      tile.querySelector(".show-tile-title").onclick = () => coverEl.click();
       coverEl.addEventListener("click", () => activate());
       coverEl.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); }
@@ -2474,6 +2636,7 @@
         });
         body.appendChild(dSec);
       }
+      mountCollections(body, "catalog", ".show-grid, .people-grid, .dossier-search-grid, .continue-briefing-grid, .following-grid");
     }
 
     function focusCatalogPoster(poster) {
@@ -3330,6 +3493,7 @@
 
         listEl.appendChild(card);
       });
+      mountCollections(container, "episodes", "#ch-ep-list");
     }
 
     function normalizeWoPriority(p) {
@@ -3577,6 +3741,7 @@
 
         listEl.appendChild(card);
       });
+      mountCollections(container, "watch-order", "#ch-wo-list");
     }
 
     function getInstallmentMediumLabel(medium) {
@@ -3742,6 +3907,7 @@
 
         listEl.appendChild(card);
       });
+      mountCollections(container, "installments", "#ch-inst-list");
 
       if (searchable) {
         const search = container.querySelector("#ch-inst-search");
@@ -3758,6 +3924,7 @@
             cards[index].classList.toggle("hidden", !match);
             if (match) matches++;
           });
+          listEl.dispatchEvent(new Event("slides-filtered"));
           count.textContent = `${matches} OF ${films.length} INSTALLMENTS`;
           empty.classList.toggle("hidden", matches > 0);
           $("ch-counter").textContent = `${pad2(matches)} ENTRIES`;
@@ -3795,9 +3962,9 @@
       $("ch-empty").classList.toggle("hidden", !empty);
       if (empty && viewMode === "board") clearBoardModes();
       if (empty) { $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.add("hidden"); $("ch-board").classList.add("hidden"); $("ch-counter").textContent = "00 / 00"; return; }
-      if (viewMode === "carousel") {
-        $("ch-stage").classList.remove("hidden"); $("ch-footer").classList.remove("hidden"); $("ch-timeline").classList.add("hidden"); $("ch-board").classList.add("hidden");
-        renderCarousel();
+      if (layouts.includes(viewMode)) {
+        $("ch-stage").classList.remove("hidden"); $("ch-footer").classList.toggle("hidden", viewMode !== "carousel"); $("ch-timeline").classList.add("hidden"); $("ch-board").classList.add("hidden");
+        renderRecordCards();
       } else if (viewMode === "timeline") {
         $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.remove("hidden"); $("ch-board").classList.add("hidden");
         renderTimeline();
@@ -3823,7 +3990,7 @@
       card.append(button);
     }
 
-    function renderCarousel() {
+    function renderRecordCards() {
       const track = $("ch-track"); const dots = $("ch-dots");
       track.innerHTML = ""; dots.innerHTML = "";
       const pins = getPinnedSet();
@@ -3846,8 +4013,7 @@
               .join("")}</div>`
           : "";
         const pinHtml = !locked ? `<button class="card-pin-btn${isPinned ? " pinned" : ""}" aria-pressed="${isPinned}" title="Pin dossier">${isPinned ? "★" : "☆"}</button>` : "";
-        card.innerHTML = `
-          ${lockHtml}
+        card.innerHTML = locked ? lockHtml : `
           <div class="card-media">
             <div class="card-fallback-art" aria-hidden="true"><div class="fallback-emblem">${svg}</div></div>
             ${imgHtml}
@@ -3863,15 +4029,30 @@
             ${!locked && hasCardIntel(d) ? `<div class="card-intel"><span class="intel-label">${esc(d.intelLabel)}</span><span class="intel-value">${esc(d.intelValue)}</span></div>` : ""}
           </div>
           ${pinHtml}`;
+        if (locked) card.setAttribute("aria-disabled", "true");
+        card.setAttribute("role", "group");
+        card.setAttribute("aria-label", locked ? "Redacted dossier" : d.title);
+        card.addEventListener("focus", () => {
+          if (viewMode !== "carousel" && activeIndex !== idx) setActiveIndex(idx, false);
+        });
+        card.addEventListener("keydown", event => {
+          if (event.target !== card || !["Enter", " "].includes(event.key)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (!locked) {
+            setActiveIndex(idx, false);
+            openModal(raw);
+          }
+        });
         const layout = resolveLayout(activeItem, raw, d._variantId, "card");
-        card.classList.toggle("has-left-art", layout.placement === "left");
+        card.classList.toggle("has-left-art", viewMode === "carousel" && layout.placement === "left");
         frameImage(card.querySelector(".card-promo-img"), layout, d.imagePos);
         card.querySelectorAll(".variant-btn").forEach((vb) => {
           vb.addEventListener("click", (e) => {
             e.stopPropagation();
             selectedVariants[raw.id] = vb.dataset.variant;
             cfg.onPreview?.({ view: "card", id: raw.id, variant: vb.dataset.variant });
-            renderCarousel();
+            renderRecordCards();
             playTone(600, 0.04);
           });
         });
@@ -3881,13 +4062,16 @@
           pinBtn.addEventListener("click", (e) => { e.stopPropagation(); togglePin(d); });
         }
         card.addEventListener("click", () => {
-          if (didDragMove) return;
-          if (idx === activeIndex && !locked) openModal(raw); else setActiveIndex(idx);
+          if (viewMode === "carousel" && didDragMove) return;
+          const open = viewMode !== "carousel" || idx === activeIndex;
+          setActiveIndex(idx, !open);
+          if (open && !locked) openModal(raw);
         });
         track.appendChild(card);
+        if (viewMode !== "carousel") return;
         const dot = document.createElement("button"); dot.className = "dot-btn";
-        dot.setAttribute("aria-label", `Focus ${d.title}`);
-        dot.setAttribute("data-tooltip", [d.title, d.status].filter(Boolean).join(" // "));
+        dot.setAttribute("aria-label", locked ? "Redacted dossier" : `Focus ${d.title}`);
+        if (!locked) dot.setAttribute("data-tooltip", [d.title, d.status].filter(Boolean).join(" // "));
         dot.addEventListener("click", () => setActiveIndex(idx));
         dots.appendChild(dot);
       });
@@ -5076,7 +5260,7 @@
 
     function centerActive(animate = true) {
       const track = $("ch-track"); const vp = $("ch-viewport");
-      if (!track.children.length) return;
+      if (viewMode !== "carousel" || !track.children[activeIndex]) return;
       const card = track.children[activeIndex];
       const offset = vp.clientWidth / 2 - (card.offsetLeft + card.offsetWidth / 2);
       if (!animate) { track.style.transition = "none"; track.style.transform = `translateX(${offset}px)`; void track.offsetWidth; track.style.transition = ""; }
@@ -5245,7 +5429,7 @@
       const d = resolveEntry(raw);
       filmModalState = null;
       modalEntry = raw;
-      $("ch-m-board").classList.toggle("hidden", cfg.preview || !["carousel", "timeline"].includes(viewMode) ||
+      $("ch-m-board").classList.toggle("hidden", cfg.preview || ![...layouts, "timeline"].includes(viewMode) ||
         isLocked(d) || !filteredEntries.some(entry => entry.id === raw.id));
       if (!keepLens) resetLensState();
       recordRecentDossier(activeItem, d);
@@ -5326,8 +5510,9 @@
               }
             } else {
               closeModal();
-              if (viewMode !== "carousel") $("ch-view-carousel").click();
+              if (!layouts.includes(viewMode)) setViewMode(preference("records").mode);
               setActiveIndex(ti);
+              if (viewMode !== "carousel") $("ch-track").children[ti]?.scrollIntoView({ block: "nearest" });
             }
           }
         });
@@ -6536,7 +6721,9 @@
     }
     function syncViewMode(mode) {
       viewMode = mode;
-      $("ch-view-carousel").classList.toggle("active", mode === "carousel");
+      recordBar.querySelectorAll("[data-mode]").forEach(button =>
+        button.setAttribute("aria-pressed", String(button.dataset.mode === mode)));
+      recordBar.querySelector(".layout-size").classList.toggle("hidden", !layouts.includes(mode));
       $("ch-view-timeline").classList.toggle("active", mode === "timeline");
       $("ch-view-board").classList.toggle("active", mode === "board");
       if ($("ch-view-episodes")) $("ch-view-episodes").classList.toggle("active", mode === "episodes");
@@ -6548,7 +6735,7 @@
     }
 
     function showCardOnBoard(raw, fullscreen) {
-      if (!raw || cfg.preview || !["carousel", "timeline"].includes(viewMode)) return;
+      if (!raw || cfg.preview || ![...layouts, "timeline"].includes(viewMode)) return;
       const index = filteredEntries.findIndex(entry => entry.id === raw.id);
       if (index < 0 || isLocked(resolveEntry(filteredEntries[index]))) return;
       const origin = { mode: viewMode, id: raw.id, scroll: window.scrollY };
@@ -6557,7 +6744,7 @@
       setViewMode("board", { fullscreen });
       boardOrigin = origin;
       const button = $("ch-board-origin");
-      button.textContent = origin.mode === "carousel" ? "Carousel" : "Timeline";
+      button.textContent = origin.mode[0].toUpperCase() + origin.mode.slice(1);
       button.title = "Return to " + button.textContent;
       button.classList.remove("hidden");
       $("ch-board-back").disabled = false;
@@ -6576,7 +6763,7 @@
       const { mode, id, scroll } = boardOrigin;
       activeIndex = Math.max(0, filteredEntries.findIndex(entry => entry.id === id));
       setViewMode(mode);
-      const card = mode === "carousel" ? $("ch-track").children[activeIndex] :
+      const card = layouts.includes(mode) ? $("ch-track").children[activeIndex] :
         $("ch-timeline-list").querySelector(`[data-dossier-id="${CSS.escape(id)}"] .timeline-card`);
       card?.focus({ preventScroll: true });
       window.scrollTo({ top: scroll, behavior: "instant" });
@@ -6614,7 +6801,14 @@
       if (!archivePending) openArchiveSeason(Number(event.detail?.season));
     });
 
-    $("ch-view-carousel").addEventListener("click", () => setViewMode("carousel"));
+    const recordBar = layoutBar("records", $("ch-stage"), mode => {
+      if (viewMode !== mode) setViewMode(mode);
+      else if (mode === "carousel") centerActive(false);
+    });
+    recordBar.querySelectorAll("[data-mode]").forEach(button => button.id = "ch-view-" + button.dataset.mode);
+    $("ch-record-layout").append(recordBar);
+    bindGridZoom($("ch-viewport"), $("ch-stage"), recordBar);
+    syncViewMode(viewMode);
     $("ch-view-timeline").addEventListener("click", () => setViewMode("timeline"));
     $("ch-view-board").addEventListener("click", () => setViewMode("board"));
     if ($("ch-view-episodes")) $("ch-view-episodes").addEventListener("click", () => setViewMode("episodes"));
@@ -6793,7 +6987,7 @@
       const modalVisible = Boolean(modalEl && !modalEl.classList.contains("hidden") && !modalEl.classList.contains("is-closing"));
       if (e.key.toLowerCase() === "b" && !cfg.preview && !e.repeat && !e.isComposing &&
           !e.target.isContentEditable && !e.target.closest?.("form, [role='textbox']") &&
-          !document.querySelector("dialog[open]") && ["carousel", "timeline"].includes(viewMode)) {
+          !document.querySelector("dialog[open]") && [...layouts, "timeline"].includes(viewMode)) {
         let raw = modalVisible ? modalEntry : filteredEntries[activeIndex];
         if (!modalVisible && viewMode === "timeline") {
           const row = e.target.closest?.(".timeline-item") || $("ch-timeline-list").querySelector(".timeline-item:hover");
@@ -6930,16 +7124,31 @@
         }
       }
 
-      if (modalVisible || viewMode !== "carousel" || (e.key === "Enter" && e.target.closest?.(".board-jump"))) return;
+      if (modalVisible || !layouts.includes(viewMode) || !filteredEntries.length || e.target.closest?.("button")) return;
+      if (viewMode !== "carousel") {
+        const track = $("ch-track");
+        const columns = getComputedStyle(track).gridTemplateColumns.split(" ").length;
+        const delta = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns }[e.key];
+        if (!delta) return;
+        e.preventDefault();
+        const focused = Array.from(track.children).indexOf(e.target);
+        setActiveIndex((focused < 0 ? activeIndex : focused) + delta);
+        track.children[activeIndex]?.focus();
+        return;
+      }
       if (e.key === "ArrowRight") { e.preventDefault(); setActiveIndex(activeIndex + 1); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); setActiveIndex(activeIndex - 1); }
       else if (e.key === "Home") { e.preventDefault(); setActiveIndex(0); }
       else if (e.key === "End") { e.preventDefault(); setActiveIndex(filteredEntries.length - 1); }
       else if (e.key === "Enter") { e.preventDefault(); const raw = filteredEntries[activeIndex]; if (!isLocked(resolveEntry(raw))) openModal(raw); }
+      if (e.target.matches(".dossier-card") && e.defaultPrevented) {
+        $("ch-track").children[activeIndex]?.focus({ preventScroll: true });
+      }
     });
 
     let wheelLock = false;
     $("ch-viewport").addEventListener("wheel", (e) => {
+      if (viewMode !== "carousel") return;
       const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       if (Math.abs(d) < 12) return; e.preventDefault(); if (wheelLock) return;
       wheelLock = true; setActiveIndex(activeIndex + (d > 0 ? 1 : -1));
@@ -6950,7 +7159,7 @@
     let dragBaseOffset = 0;
     let didDragMove = false;
     $("ch-viewport").addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || !$("ch-track").children.length) return;
+      if (viewMode !== "carousel" || e.button !== 0 || !$("ch-track").children.length) return;
       dragX = e.clientX;
       didDragMove = false;
       const card = $("ch-track").children[activeIndex];
@@ -7036,7 +7245,7 @@
         selectedVariants[id] = variant;
         filteredEntries = [raw];
         activeIndex = 0;
-        renderCarousel();
+        renderRecordCards();
         if (view === "card" || isLocked(resolveEntry(raw))) closeModal(true);
         else openModal(raw, true, view === "cast");
       };
@@ -7110,7 +7319,7 @@
     }
 
     function activateItem(item, preserveCardParam, pushHistory) {
-      if (hubHomeActive) syncViewMode("carousel");
+      if (hubHomeActive) syncViewMode(preference("records").mode);
       exitHubHome();
       closeModal(true);
       activeItem = item;
@@ -7229,7 +7438,7 @@
         else if (hasInstallments) epTab.textContent = item.installmentsLabel || (item.medium === "universe" ? "WATCH GUIDE" : "FILMS & TIMELINES");
         else if (hasWatchOrder) epTab.textContent = item.watchOrderLabel || "WATCH ORDER";
       }
-      if (!hasSeasons && !hasInstallments && !hasWatchOrder && viewMode === "episodes") syncViewMode("carousel");
+      if (!hasSeasons && !hasInstallments && !hasWatchOrder && viewMode === "episodes") syncViewMode(preference("records").mode);
       refreshSpoilerGuard(item);
       if (hasSeasons && getSyncSpoiler()) syncSpoilerFromWatched();
 
@@ -7398,7 +7607,7 @@
       else openCreditsModal(getIndexedItem(id));
       return true;
     }
-    return { getCatalogSpoilerLevel, openArchive, refreshArchive, setCatalogItemAction, refreshLibrary, catalogCredits, openCatalogCredits };
+    return { getCatalogSpoilerLevel, layoutBar, openArchive, refreshArchive, setCatalogItemAction, refreshLibrary, catalogCredits, openCatalogCredits };
   }
 
   window.ClockHub = { init, resolveLayout };
