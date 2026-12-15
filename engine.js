@@ -178,7 +178,6 @@
               <select id="ch-sector-select" class="hud-select compact" aria-label="Filter by zone"></select>
               ${gateHtml}
               <div class="view-toggle" role="group" aria-label="View mode">
-                <button class="util-btn active" id="ch-view-carousel">CAROUSEL</button>
                 <button class="util-btn" id="ch-view-timeline">TIMELINE</button>
                 <button class="util-btn" id="ch-view-board">BOARD</button>
                 <button class="util-btn hidden" id="ch-view-episodes">EPISODES</button>
@@ -187,6 +186,7 @@
               <button class="util-btn" id="ch-btn-autoplay" aria-pressed="false">AUTO-PLAY</button>
             </div>
           </div>
+          <div id="ch-record-layout"></div>
           <div class="sub-toolbar">
             <div class="nav-hints">
               <span class="hint-chip"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> Navigate</span>
@@ -664,7 +664,7 @@
       ? Infinity
       : gateValue;
     let searchQuery = "";
-    let viewMode = "carousel";
+    let viewMode = preference("records").mode;
     let filteredEntries = [];
     let activeIndex = 0;
     let autoplayTimer = null;
@@ -1663,6 +1663,7 @@
 
       bodyEl.innerHTML = sectionsHtml || `<p class="mono-label picker-empty">NO CREDITS AVAILABLE</p>`;
 
+      mountCollections(bodyEl, "credits", ".credits-grid");
       bodyEl.querySelectorAll(".credit-card").forEach((card) => {
         const pid = card.dataset.personId;
         const activate = () => openPersonModal(pid);
@@ -3210,6 +3211,7 @@
 
         listEl.appendChild(card);
       });
+      mountCollections(container, "episodes", "#ch-ep-list");
     }
 
     function normalizeWoPriority(p) {
@@ -3457,6 +3459,7 @@
 
         listEl.appendChild(card);
       });
+      mountCollections(container, "watch-order", "#ch-wo-list");
     }
 
     function getInstallmentMediumLabel(medium) {
@@ -3622,6 +3625,7 @@
 
         listEl.appendChild(card);
       });
+      mountCollections(container, "installments", "#ch-inst-list");
 
       if (searchable) {
         const search = container.querySelector("#ch-inst-search");
@@ -3673,8 +3677,8 @@
       const empty = filteredEntries.length === 0 && !(viewMode === "board" && (boardFullscreen || boardWatchMode || activeItem?.installments?.length || activeItem?.watchOrder?.length));
       $("ch-empty").classList.toggle("hidden", !empty);
       if (empty) { $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.add("hidden"); $("ch-board").classList.add("hidden"); $("ch-counter").textContent = "00 / 00"; return; }
-      if (viewMode === "carousel") {
-        $("ch-stage").classList.remove("hidden"); $("ch-footer").classList.remove("hidden"); $("ch-timeline").classList.add("hidden"); $("ch-board").classList.add("hidden");
+      if (layouts.includes(viewMode)) {
+        $("ch-stage").classList.remove("hidden"); $("ch-footer").classList.toggle("hidden", viewMode !== "carousel"); $("ch-timeline").classList.add("hidden"); $("ch-board").classList.add("hidden");
         renderCarousel();
       } else if (viewMode === "timeline") {
         $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.remove("hidden"); $("ch-board").classList.add("hidden");
@@ -3700,7 +3704,7 @@
         card.setAttribute("tabindex", "0");
         const lockHtml = locked ? `<div class="spoiler-lock"><span>[REDACTED // ${spoilerRequirement(d.minSeason).toUpperCase()} SPOILER]</span><small>Raise Spoiler Guard to unlock</small></div>` : "";
         const imgPosStyle = d.imagePos ? ` style="object-position:${d.imagePos}"` : "";
-        const imgHtml = d.image ? `<img class="card-promo-img" src="${d.image}" alt="${d.title}" loading="lazy"${imgPosStyle} onerror="this.style.display='none'" />` : "";
+        const imgHtml = !locked && d.image ? `<img class="card-promo-img" src="${d.image}" alt="${d.title}" loading="lazy"${imgPosStyle} onerror="this.style.display='none'" />` : "";
         const variantHtml = raw.variants && raw.variants.length
           ? `<div class="variant-toggle" role="group" aria-label="Era toggle">${raw.variants
               .map((v) => `<button class="variant-btn${v.id === d._variantId ? " active" : ""}" data-variant="${v.id}">${v.label}</button>`)
@@ -3724,6 +3728,21 @@
             ${!locked && hasCardIntel(d) ? `<div class="card-intel"><span class="intel-label">${esc(d.intelLabel)}</span><span class="intel-value">${esc(d.intelValue)}</span></div>` : ""}
           </div>
           ${pinHtml}`;
+        if (locked) {
+          card.replaceChildren(card.querySelector(".spoiler-lock"));
+          card.setAttribute("aria-disabled", "true");
+        }
+        card.setAttribute("role", "group");
+        card.setAttribute("aria-label", locked ? "Redacted dossier" : d.title);
+        card.addEventListener("keydown", event => {
+          if (event.target !== card || !["Enter", " "].includes(event.key)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (!locked) {
+            setActiveIndex(idx, false);
+            openModal(raw);
+          }
+        });
         card.querySelectorAll(".variant-btn").forEach((vb) => {
           vb.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -3737,13 +3756,16 @@
           pinBtn.addEventListener("click", (e) => { e.stopPropagation(); togglePin(d); });
         }
         card.addEventListener("click", () => {
-          if (didDragMove) return;
-          if (idx === activeIndex && !locked) openModal(raw); else setActiveIndex(idx);
+          if (viewMode === "carousel" && didDragMove) return;
+          const open = viewMode !== "carousel" || idx === activeIndex;
+          setActiveIndex(idx, !open);
+          if (open && !locked) openModal(raw);
         });
         track.appendChild(card);
+        if (viewMode !== "carousel") return;
         const dot = document.createElement("button"); dot.className = "dot-btn";
-        dot.setAttribute("aria-label", `Focus ${d.title}`);
-        dot.setAttribute("data-tooltip", `${d.title} // ${d.status}`);
+        dot.setAttribute("aria-label", locked ? "Redacted dossier" : `Focus ${d.title}`);
+        if (!locked) dot.setAttribute("data-tooltip", `${d.title} // ${d.status}`);
         dot.addEventListener("click", () => setActiveIndex(idx));
         dots.appendChild(dot);
       });
@@ -4781,7 +4803,7 @@
 
     function centerActive(animate = true) {
       const track = $("ch-track"); const vp = $("ch-viewport");
-      if (!track.children.length) return;
+      if (viewMode !== "carousel" || !track.children[activeIndex]) return;
       const card = track.children[activeIndex];
       const offset = vp.clientWidth / 2 - (card.offsetLeft + card.offsetWidth / 2);
       if (!animate) { track.style.transition = "none"; track.style.transform = `translateX(${offset}px)`; void track.offsetWidth; track.style.transition = ""; }
@@ -5930,7 +5952,9 @@
     }
     function syncViewMode(mode) {
       viewMode = mode;
-      $("ch-view-carousel").classList.toggle("active", mode === "carousel");
+      recordBar.querySelectorAll("[data-mode]").forEach(button =>
+        button.setAttribute("aria-pressed", String(button.dataset.mode === mode)));
+      recordBar.querySelector(".layout-size").classList.toggle("hidden", !layouts.includes(mode));
       $("ch-view-timeline").classList.toggle("active", mode === "timeline");
       $("ch-view-board").classList.toggle("active", mode === "board");
       if ($("ch-view-episodes")) $("ch-view-episodes").classList.toggle("active", mode === "episodes");
@@ -5965,7 +5989,13 @@
       $("ch-episodes").querySelector(".ep-season-tab.active")?.focus({ preventScroll: true });
     });
 
-    $("ch-view-carousel").addEventListener("click", () => setViewMode("carousel"));
+    const recordBar = layoutBar("records", $("ch-stage"), mode => {
+      if (viewMode !== mode) setViewMode(mode);
+      else if (mode === "carousel") centerActive(false);
+    });
+    recordBar.querySelectorAll("[data-mode]").forEach(button => button.id = "ch-view-" + button.dataset.mode);
+    $("ch-record-layout").append(recordBar);
+    syncViewMode(viewMode);
     $("ch-view-timeline").addEventListener("click", () => setViewMode("timeline"));
     $("ch-view-board").addEventListener("click", () => setViewMode("board"));
     if ($("ch-view-episodes")) $("ch-view-episodes").addEventListener("click", () => setViewMode("episodes"));
@@ -6175,7 +6205,18 @@
         }
       }
 
-      if (modalVisible || viewMode !== "carousel") return;
+      if (modalVisible || !layouts.includes(viewMode) || !filteredEntries.length || e.target.closest?.("button")) return;
+      if (viewMode !== "carousel") {
+        const track = $("ch-track");
+        const columns = getComputedStyle(track).gridTemplateColumns.split(" ").length;
+        const delta = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns }[e.key];
+        if (!delta) return;
+        e.preventDefault();
+        const focused = Array.from(track.children).indexOf(e.target);
+        setActiveIndex((focused < 0 ? activeIndex : focused) + delta);
+        track.children[activeIndex]?.focus();
+        return;
+      }
       if (e.key === "ArrowRight") { e.preventDefault(); setActiveIndex(activeIndex + 1); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); setActiveIndex(activeIndex - 1); }
       else if (e.key === "Home") { e.preventDefault(); setActiveIndex(0); }
@@ -6185,6 +6226,7 @@
 
     let wheelLock = false;
     $("ch-viewport").addEventListener("wheel", (e) => {
+      if (viewMode !== "carousel") return;
       const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       if (Math.abs(d) < 12) return; e.preventDefault(); if (wheelLock) return;
       wheelLock = true; setActiveIndex(activeIndex + (d > 0 ? 1 : -1));
@@ -6195,7 +6237,7 @@
     let dragBaseOffset = 0;
     let didDragMove = false;
     $("ch-viewport").addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || !$("ch-track").children.length) return;
+      if (viewMode !== "carousel" || e.button !== 0 || !$("ch-track").children.length) return;
       dragX = e.clientX;
       didDragMove = false;
       const card = $("ch-track").children[activeIndex];
@@ -6262,7 +6304,7 @@
     window.addEventListener("resize", () => { resizeCanvas(); initParticles(); });
 
     function loadItem(itemId, preserveCardParam = false, pushHistory = false) {
-      if (hubHomeActive) syncViewMode("carousel");
+      if (hubHomeActive) syncViewMode(preference("records").mode);
       exitHubHome();
       closeModal(true);
       const item = cfg.items[itemId] || cfg.items[cfg.defaultItem] || Object.values(cfg.items)[0];
@@ -6404,7 +6446,7 @@
         else if (hasInstallments) epTab.textContent = item.installmentsLabel || (item.medium === "universe" ? "WATCH GUIDE" : "FILMS & TIMELINES");
         else if (hasWatchOrder) epTab.textContent = item.watchOrderLabel || "WATCH ORDER";
       }
-      if (!hasSeasons && !hasInstallments && !hasWatchOrder && viewMode === "episodes") syncViewMode("carousel");
+      if (!hasSeasons && !hasInstallments && !hasWatchOrder && viewMode === "episodes") syncViewMode(preference("records").mode);
       refreshSpoilerGuard(item);
       if (hasSeasons && getSyncSpoiler()) syncSpoilerFromWatched();
 
