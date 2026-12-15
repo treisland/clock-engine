@@ -532,7 +532,12 @@
     function preference(section) {
       if (!preferences.has(section)) {
         let data;
-        try { data = JSON.parse(localStorage.getItem(prefix + ":layout:" + section)); } catch {}
+        try {
+          data = JSON.parse(localStorage.getItem(prefix + ":layout:" + section));
+          if (!data && section === "seasons") {
+            data = { mode: localStorage.getItem(prefix + "_season_layout")?.toLowerCase() };
+          }
+        } catch {}
         const state = { mode: layouts.includes(data?.mode) ? data.mode : "grid" };
         for (const mode of layouts) {
           const size = data?.[mode];
@@ -569,19 +574,23 @@
       const range = bar.querySelector("input");
       const modes = bar.querySelectorAll("[data-mode]");
       function sync() {
+        const changed = root.dataset.layout && root.dataset.layout !== state.mode;
         sizeCollection(root, state);
+        if (changed) {
+          root.querySelectorAll(".layout-lane").forEach(lane => lane.dispatchEvent(new Event("layout-changed")));
+          if (!reducedMotion) root.animate([{ opacity: .7 }, { opacity: 1 }], { duration: 160 });
+        }
         modes.forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.mode === state.mode)));
         range.value = state[state.mode];
         range.setAttribute("aria-label", section + " " + state.mode + " size");
       }
       bar.addEventListener("layout-sync", sync);
       function change(mode, size) {
-        const previous = state.mode;
         state.mode = mode;
         if (size != null) state[mode] = Math.max(0, Math.min(100, size));
         try { localStorage.setItem(prefix + ":layout:" + section, JSON.stringify(state)); } catch {}
         document.querySelectorAll(`.layout-bar[data-section="${section}"]`).forEach(el => el.dispatchEvent(new Event("layout-sync")));
-        onChange?.(mode, previous);
+        onChange?.(mode);
       }
       modes.forEach(btn => btn.onclick = () => change(btn.dataset.mode));
       range.oninput = () => change(state.mode, range.valueAsNumber);
@@ -592,11 +601,22 @@
       return bar;
     }
 
+    function bindGridZoom(target, root, bar) {
+      target.addEventListener("wheel", event => {
+        if (root.dataset.layout !== "grid" || !event.ctrlKey || !event.deltaY) return;
+        event.preventDefault();
+        const range = bar.querySelector("input");
+        range.value = range.valueAsNumber - Math.sign(event.deltaY) * 5;
+        range.dispatchEvent(new Event("input"));
+      }, { passive: false });
+    }
+
     // Native scroll snap keeps touch, keyboard and lazy image loading in the browser.
     function mountCollections(root, section, selector) {
       const lanes = root.querySelectorAll(selector);
       if (!lanes.length) return;
-      root.prepend(layoutBar(section, root));
+      const bar = layoutBar(section, root);
+      root.prepend(bar);
       lanes.forEach(lane => {
         if (!lane.children.length) return;
         const frame = document.createElement("div");
@@ -604,27 +624,49 @@
         lane.before(frame);
         frame.append(lane);
         lane.classList.add("layout-lane");
+        bindGridZoom(lane, root, bar);
         if (lane.children.length < 2) return;
         const nav = document.createElement("div");
         nav.className = "layout-nav";
         nav.innerHTML = '<button type="button" aria-label="Previous slide">‹</button><span></span><button type="button" aria-label="Next slide">›</button>';
         frame.append(nav);
-        const count = lane.children.length;
+        let slides = Array.from(lane.children);
+        let count = slides.length;
         let index = 0;
         function update(next) {
+          if (!count) return;
           index = (next + count) % count;
           nav.children[1].textContent = (index + 1) + " / " + count;
         }
         function move(step) {
+          if (count < 2) return;
           update(index + step);
-          const stride = lane.children[1].offsetLeft - lane.children[0].offsetLeft;
+          const stride = slides[1].offsetLeft - slides[0].offsetLeft;
           lane.scrollTo({ left: index * stride, behavior: reducedMotion ? "instant" : "smooth" });
         }
         update(0);
+        lane.addEventListener("focusin", event => {
+          if (root.dataset.layout === "carousel") return;
+          const focused = slides.findIndex(slide => slide.contains(event.target));
+          if (focused >= 0) update(focused);
+        });
+        lane.addEventListener("layout-changed", () => {
+          if (root.dataset.layout === "carousel" && count > 1) {
+            lane.scrollLeft = index * (slides[1].offsetLeft - slides[0].offsetLeft);
+          }
+        });
+        lane.addEventListener("slides-filtered", () => {
+          slides = Array.from(lane.children).filter(el => !el.classList.contains("hidden"));
+          count = slides.length;
+          nav.classList.toggle("hidden", count < 2);
+          lane.scrollLeft = 0;
+          update(0);
+        });
         nav.firstElementChild.onclick = () => move(-1);
         nav.lastElementChild.onclick = () => move(1);
         lane.addEventListener("scroll", () => {
-          const stride = lane.children[1].offsetLeft - lane.children[0].offsetLeft;
+          if (count < 2 || root.dataset.layout !== "carousel") return;
+          const stride = slides[1].offsetLeft - slides[0].offsetLeft;
           if (stride > 0) update(Math.round(lane.scrollLeft / stride));
         });
         frame.addEventListener("keydown", e => {
@@ -632,6 +674,11 @@
           e.preventDefault();
           e.stopPropagation();
           move(e.key === "ArrowLeft" ? -1 : 1);
+          if (lane.contains(e.target)) {
+            const slide = slides[index];
+            const target = slide.matches("button,[tabindex]") ? slide : slide.querySelector("[tabindex],button");
+            target?.focus({ preventScroll: true });
+          }
         });
       });
     }
@@ -1827,7 +1874,11 @@
         }
       };
 
+      tile.querySelectorAll(".show-tile-actions button").forEach(button => {
+        button.setAttribute("aria-label", button.title || ("Open " + c.title));
+      });
       const coverEl = tile.querySelector(".show-tile-cover");
+      tile.querySelector(".show-tile-title").onclick = () => coverEl.click();
       coverEl.addEventListener("click", () => activate());
       coverEl.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); }
@@ -3642,6 +3693,7 @@
             cards[index].classList.toggle("hidden", !match);
             if (match) matches++;
           });
+          listEl.dispatchEvent(new Event("slides-filtered"));
           count.textContent = `${matches} OF ${films.length} INSTALLMENTS`;
           empty.classList.toggle("hidden", matches > 0);
           $("ch-counter").textContent = `${pad2(matches)} ENTRIES`;
@@ -3679,7 +3731,7 @@
       if (empty) { $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.add("hidden"); $("ch-board").classList.add("hidden"); $("ch-counter").textContent = "00 / 00"; return; }
       if (layouts.includes(viewMode)) {
         $("ch-stage").classList.remove("hidden"); $("ch-footer").classList.toggle("hidden", viewMode !== "carousel"); $("ch-timeline").classList.add("hidden"); $("ch-board").classList.add("hidden");
-        renderCarousel();
+        renderRecordCards();
       } else if (viewMode === "timeline") {
         $("ch-stage").classList.add("hidden"); $("ch-footer").classList.add("hidden"); $("ch-timeline").classList.remove("hidden"); $("ch-board").classList.add("hidden");
         renderTimeline();
@@ -3689,7 +3741,7 @@
       }
     }
 
-    function renderCarousel() {
+    function renderRecordCards() {
       const track = $("ch-track"); const dots = $("ch-dots");
       track.innerHTML = ""; dots.innerHTML = "";
       const pins = getPinnedSet();
@@ -3711,8 +3763,7 @@
               .join("")}</div>`
           : "";
         const pinHtml = !locked ? `<button class="card-pin-btn${isPinned ? " pinned" : ""}" aria-pressed="${isPinned}" title="Pin dossier">${isPinned ? "★" : "☆"}</button>` : "";
-        card.innerHTML = `
-          ${lockHtml}
+        card.innerHTML = locked ? lockHtml : `
           <div class="card-media">
             <div class="card-fallback-art" aria-hidden="true"><div class="fallback-emblem">${svg}</div></div>
             ${imgHtml}
@@ -3728,12 +3779,12 @@
             ${!locked && hasCardIntel(d) ? `<div class="card-intel"><span class="intel-label">${esc(d.intelLabel)}</span><span class="intel-value">${esc(d.intelValue)}</span></div>` : ""}
           </div>
           ${pinHtml}`;
-        if (locked) {
-          card.replaceChildren(card.querySelector(".spoiler-lock"));
-          card.setAttribute("aria-disabled", "true");
-        }
+        if (locked) card.setAttribute("aria-disabled", "true");
         card.setAttribute("role", "group");
         card.setAttribute("aria-label", locked ? "Redacted dossier" : d.title);
+        card.addEventListener("focus", () => {
+          if (viewMode !== "carousel" && activeIndex !== idx) setActiveIndex(idx, false);
+        });
         card.addEventListener("keydown", event => {
           if (event.target !== card || !["Enter", " "].includes(event.key)) return;
           event.preventDefault();
@@ -3747,7 +3798,7 @@
           vb.addEventListener("click", (e) => {
             e.stopPropagation();
             selectedVariants[raw.id] = vb.dataset.variant;
-            renderCarousel();
+            renderRecordCards();
             playTone(600, 0.04);
           });
         });
@@ -5044,8 +5095,9 @@
               }
             } else {
               closeModal();
-              if (viewMode !== "carousel") $("ch-view-carousel").click();
+              if (!layouts.includes(viewMode)) setViewMode(preference("records").mode);
               setActiveIndex(ti);
+              if (viewMode !== "carousel") $("ch-track").children[ti]?.scrollIntoView({ block: "nearest" });
             }
           }
         });
@@ -5995,6 +6047,7 @@
     });
     recordBar.querySelectorAll("[data-mode]").forEach(button => button.id = "ch-view-" + button.dataset.mode);
     $("ch-record-layout").append(recordBar);
+    bindGridZoom($("ch-viewport"), $("ch-stage"), recordBar);
     syncViewMode(viewMode);
     $("ch-view-timeline").addEventListener("click", () => setViewMode("timeline"));
     $("ch-view-board").addEventListener("click", () => setViewMode("board"));
@@ -6222,6 +6275,9 @@
       else if (e.key === "Home") { e.preventDefault(); setActiveIndex(0); }
       else if (e.key === "End") { e.preventDefault(); setActiveIndex(filteredEntries.length - 1); }
       else if (e.key === "Enter") { e.preventDefault(); const raw = filteredEntries[activeIndex]; if (!isLocked(resolveEntry(raw))) openModal(raw); }
+      if (e.target.matches(".dossier-card") && e.defaultPrevented) {
+        $("ch-track").children[activeIndex]?.focus({ preventScroll: true });
+      }
     });
 
     let wheelLock = false;
@@ -6516,7 +6572,7 @@
       if (!initialCard) openViewingRoute(params);
       openCardFromUrl(initialCard);
     }
-    return { getCatalogSpoilerLevel };
+    return { getCatalogSpoilerLevel, layoutBar };
   }
 
   window.ClockHub = { init };

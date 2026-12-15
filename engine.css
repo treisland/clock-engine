@@ -3794,10 +3794,6 @@ body.board-fullscreen-open {
   .layout-bar button { padding-inline: 7px; }
   [data-layout=carousel] .layout-lane { padding-inline: calc((100% - var(--slide-width)) / 3); }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .layout-lane, #ch-stage[data-layout] { animation: layout-enter .18s ease-out; }
-  @keyframes layout-enter { from { opacity: .65; } to { opacity: 1; } }
-}
 
 /* Records retain the focus carousel, pins and era controls. */
 #ch-stage[data-layout=carousel] .dossier-card {
@@ -3844,3 +3840,34 @@ body.board-fullscreen-open {
 @media (prefers-reduced-motion: reduce) {
   #ch-track, #ch-stage .dossier-card, .layout-lane .show-tile { transition: none; }
 }
+
+.layout-lane .show-tile-title { cursor: pointer; }
+.layout-lane .show-tile-title:hover { color: var(--accent-primary); }
+.layout-lane .ep-card-head, .layout-lane .ep-card-meta { flex-wrap: wrap; }
+.layout-lane .connection-chip { max-width: 100%; white-space: normal; }
+[data-layout=grid] .layout-lane .inst-film-card.has-cover { grid-template-columns: 1fr; }
+[data-layout=grid] .layout-lane .inst-film-cover-wrap { width: min(100%,200px); justify-self: center; }
+[data-layout=grid] .layout-lane .credit-card { flex-direction: column; }
+[data-layout=grid] .layout-lane .credit-avatar { width: 100%; height: auto; aspect-ratio: 1; border-radius: 8px; }
+[data-layout=carousel] .layout-lane .credit-avatar { width: 36%; height: auto; aspect-ratio: 1; }
+[data-layout=list] .layout-lane .credit-avatar { width: calc(var(--row-height) * .7); height: calc(var(--row-height) * .7); }
+[data-layout=list] .layout-lane .ep-card { padding-block: calc(var(--row-height) * .13); }
+[data-layout=list] .layout-lane .show-tile-actions { max-width: none; }
+@container (max-width: 880px) {
+  [data-layout=list] .show-tile-actions .util-btn:not(.show-tile-watch) { font-size: 0; padding: 4px 7px; }
+  [data-layout=list] .show-tile-actions .util-btn::before { font-size: .85rem; }
+  [data-layout=list] .show-tile-open::before { content: "↗"; }
+  [data-layout=list] .show-tile-trailer::before { content: "▶"; }
+  [data-layout=list] .show-tile-share::before { content: "⧉"; }
+  [data-layout=list] .show-tile-watchlist-btn::before { content: "☷"; }
+  [data-layout=list] .show-tile-actions { gap: 2px; }
+}
+@container (max-width: 470px) {
+  .layout-lane .inst-film-card.has-cover { grid-template-columns: 1fr; }
+  .layout-lane .inst-film-cover-wrap { justify-self: center; }
+}
+@media (max-width: 600px) {
+  #ch-stage[data-layout=carousel] .dossier-card { flex-basis: clamp(56%,var(--slide-width),78%); }
+  #ch-stage[data-layout=carousel] .nav-arrow { top: 30%; }
+}
+#ch-stage[data-layout=grid] .card-type-pill { max-width: calc(100% - 60px); white-space: normal; }
