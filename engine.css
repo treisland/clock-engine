@@ -4251,3 +4251,20 @@ body.clock-preview { margin: 0; display: grid; min-height: 100dvh; align-items: 
 #ch-stage:not([data-layout=carousel]) .board-jump { top: 42px; right: 8px; left: auto; bottom: auto; }
 #ch-stage[data-layout=list] .board-jump { top: 50%; transform: translateY(-50%); right: 46px; }
 #ch-stage[data-layout=list] .card-body { padding-right: 88px; }
+
+.modal-backdrop:focus { outline: none; }
+
+.spoiler-ask {
+  width: min(420px, calc(100vw - 32px));
+  padding: 22px;
+  border: 1px solid var(--accent-primary);
+  border-radius: 14px;
+  background: #0b101b;
+  color: #f1f5f9;
+}
+.spoiler-ask::backdrop { background: rgba(3, 5, 10, 0.84); backdrop-filter: blur(10px); }
+.spoiler-ask h2 { margin: 0 0 8px; font-size: 1.25rem; }
+.spoiler-ask p { margin: 0 0 16px; line-height: 1.5; }
+.spoiler-ask select { width: 100%; min-height: 44px; }
+.spoiler-ask-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.spoiler-ask-actions button { flex: 1; min-height: 44px; }
