@@ -3024,7 +3024,9 @@
     });
 
     // A date picked just now is shown even if it has passed. A saved one gives way to the next date.
+    let datePicked = false;
     function loadTargetTime(chosen) {
+      datePicked = Boolean(chosen);
       const fallback = activeItem.mode === "archive" ? "archive" : currentPreset(activeItem);
       let mode = chosen || localStorage.getItem(`${prefix}_preset_${activeItem.id}`) || fallback;
       const saved = activeItem.presets?.[mode];
@@ -3082,6 +3084,11 @@
     function updateCountdown() {
       if (!activeItem) return;
       if (!$("ch-archive-banner").classList.contains("hidden")) return;
+      // Move on when the date passes while the page is open.
+      if (!datePicked && targetTime <= Date.now() && $("ch-preset-select").value !== "custom") {
+        loadTargetTime();
+        if (!$("ch-archive-banner").classList.contains("hidden")) return;
+      }
       const now = Date.now();
       const diff = Math.max(0, targetTime - now);
       const vals = {
