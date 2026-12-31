@@ -476,7 +476,7 @@
         </div>
       </div>
 
-      <div class="modal-backdrop hidden" id="ch-modal" role="dialog" aria-modal="true">
+      <div class="modal-backdrop hidden" id="ch-modal" role="dialog" aria-modal="true" aria-labelledby="ch-m-title">
         <div class="modal-stage-wrap" id="ch-modal-stage">
           <div class="modal-flip-scene" id="ch-modal-flip-scene">
             <div class="modal-flip-inner" id="ch-modal-flip-inner">
@@ -594,6 +594,17 @@
         <div class="shortcuts-list" id="ch-shortcuts-list" tabindex="0" aria-label="Shortcut groups" role="region"></div>
         <p class="shortcut-empty" role="status" hidden>No matching shortcuts. Try another key or action.</p>
       </dialog>
+      <dialog class="spoiler-ask" id="ch-spoiler-ask" aria-labelledby="ch-spoiler-ask-title" aria-describedby="ch-spoiler-ask-text">
+        <form method="dialog">
+          <h2 id="ch-spoiler-ask-title"></h2>
+          <p id="ch-spoiler-ask-text"></p>
+          <select class="util-btn" id="ch-spoiler-ask-level" aria-labelledby="ch-spoiler-ask-title"></select>
+          <div class="spoiler-ask-actions">
+            <button class="util-btn" value="apply">CONTINUE</button>
+            <button class="util-btn" value="">KEEP IT HIDDEN</button>
+          </div>
+        </form>
+      </dialog>
       <div class="hud-toast" id="ch-toast" role="status" aria-live="polite"></div>
       ${typeof cfg.dataSource?.fetchShow === "function" ? `
         <div id="ch-archive-announcement" class="sr-only" role="status"></div>
@@ -603,6 +614,15 @@
         </div>` : ""}
       <button type="button" class="back-to-top-btn" id="ch-back-to-top" aria-label="Back to top">&#8593; TOP</button>
     `;
+  }
+
+  // The default date while it is ahead, then the next one still to come, then the latest one that passed.
+  function currentPreset(item, now = Date.now()) {
+    const presets = item?.presets || {};
+    const time = key => new Date(presets[key].iso).getTime();
+    const keys = Object.keys(presets).sort((a, b) => time(a) - time(b));
+    if (presets[item?.defaultPreset] && time(item.defaultPreset) > now) return item.defaultPreset;
+    return keys.find(key => time(key) > now) || keys.at(-1);
   }
 
   function resolveLayout(item, raw, variant, view) {
@@ -846,6 +866,27 @@
     let manualSpoilerValue = cfg.gateOptions?.length && cfg.gateOptions.every((option) => Number(option.value) <= gateValue)
       ? Infinity
       : gateValue;
+    const spoilerKey = id => `${prefix}_spoiler${id ? "_" + id : ""}`;
+    function savedSpoilerLevel(id) {
+      try {
+        const value = localStorage.getItem(spoilerKey(id));
+        return value === "all" ? Infinity : Number(value) > 0 ? Number(value) : null;
+      } catch { return null; }
+    }
+    // The choice made for this title, else the last one made anywhere, else the configured default.
+    function manualSpoilerLevel(id) {
+      return savedSpoilerLevel(id) ?? savedSpoilerLevel() ?? manualSpoilerValue;
+    }
+    function rememberSpoilerLevel(value) {
+      manualSpoilerValue = value;
+      try {
+        const saved = value === Infinity ? "all" : String(value);
+        if (activeItem) localStorage.setItem(spoilerKey(activeItem.id), saved);
+        localStorage.setItem(spoilerKey(), saved);
+      } catch {
+        // The choice still applies for this visit when storage is unavailable.
+      }
+    }
     let searchQuery = "";
     let viewMode = cfg.preview ? "carousel" : preference("records").mode;
     let filteredEntries = [];
@@ -1399,7 +1440,7 @@
         : cfg.gateOptions || [];
       populateGateOptions(select, options);
       select.classList.toggle("hidden", options.length === 1);
-      setSpoilerLevel(manualSpoilerValue);
+      setSpoilerLevel(manualSpoilerLevel(item.id));
     }
 
     function getWatchedSpoilerLevel(item) {
@@ -1425,7 +1466,7 @@
       if (cfg.gateMode !== "spoiler") return Infinity;
       const item = getIndexedItem(id);
       if (!item) return 1;
-      const limit = item.seasons?.length && getSyncSpoiler() ? getWatchedSpoilerLevel(item) : manualSpoilerValue;
+      const limit = item.seasons?.length && getSyncSpoiler() ? getWatchedSpoilerLevel(item) : manualSpoilerLevel(item.id);
       return getSpoilerOptions(item).find(option => option.value <= limit)?.value || 1;
     }
 
@@ -1437,7 +1478,7 @@
         gateValue = Number(gs.value);
         if (cfg.gateMode === "spoiler") {
           const allAllowed = Array.from(gs.options).every((option) => Number(option.value) <= gateValue);
-          manualSpoilerValue = allAllowed ? Infinity : gateValue;
+          rememberSpoilerLevel(allAllowed ? Infinity : gateValue);
         }
         if (hubHomeActive) renderDirectory();
         if (cfg.gateMode === "signal") applyFilters();
@@ -1979,7 +2020,10 @@
       const item = getIndexedItem(c.id);
       const now = Date.now();
       if (item && item.mode !== "archive") {
-        const preset = (item.presets || {})[item.defaultPreset] || Object.values(item.presets || {})[0];
+        const preset = (item.presets || {})[currentPreset(item, now)];
+        if (preset && new Date(preset.iso).getTime() <= now) {
+          return { kind: "archive", badge: "PREMIERED", label: preset.label || "PREMIERED", iso: null, diff: Infinity };
+        }
         if (preset) {
           const target = new Date(preset.iso).getTime();
           const diff = Math.max(0, target - now);
@@ -2953,7 +2997,8 @@
       const now = Date.now();
       Object.entries(activeItem.presets || {}).forEach(([k, v]) => {
         if (k === currentKey) return;
-        const diff = Math.max(0, new Date(v.iso).getTime() - now);
+        const diff = new Date(v.iso).getTime() - now;
+        if (diff <= 0) return;
         const d = Math.floor(diff / 86400000);
         const h = Math.floor((diff / 3600000) % 24);
         const shortLabel = v.label.split("//")[0].trim();
@@ -2964,7 +3009,7 @@
         btn.addEventListener("click", () => {
           $("ch-preset-select").value = k;
           localStorage.setItem(`${prefix}_preset_${activeItem.id}`, k);
-          loadTargetTime(); updateCountdown();
+          loadTargetTime(k); updateCountdown();
           playTone(580, 0.05);
         });
         wrap.appendChild(btn);
@@ -2978,14 +3023,20 @@
       updateTzReadout();
     });
 
-    function loadTargetTime() {
-      const mode = localStorage.getItem(`${prefix}_preset_${activeItem.id}`) || (activeItem.mode === "archive" ? "archive" : activeItem.defaultPreset);
+    // A date picked just now is shown even if it has passed. A saved one gives way to the next date.
+    function loadTargetTime(chosen) {
+      const fallback = activeItem.mode === "archive" ? "archive" : currentPreset(activeItem);
+      let mode = chosen || localStorage.getItem(`${prefix}_preset_${activeItem.id}`) || fallback;
+      const saved = activeItem.presets?.[mode];
+      if (!chosen && saved && new Date(saved.iso).getTime() <= Date.now()) mode = fallback;
       const savedCustom = localStorage.getItem(`${prefix}_custom_${activeItem.id}`) || "2026-12-31T20:00";
       const ps = $("ch-preset-select");
-      ps.value = ps.querySelector(`option[value="${mode}"]`) ? mode : (activeItem.mode === "archive" ? "archive" : activeItem.defaultPreset);
+      ps.value = ps.querySelector(`option[value="${mode}"]`) ? mode : fallback;
       $("ch-custom-dt").value = savedCustom;
 
-      const isArchiveBanner = activeItem.mode === "archive" && ps.value !== "custom";
+      const passed = activeItem.mode !== "archive" && ps.value !== "custom" &&
+        new Date(activeItem.presets?.[ps.value]?.iso).getTime() <= Date.now();
+      const isArchiveBanner = passed || (activeItem.mode === "archive" && ps.value !== "custom");
       $("ch-archive-banner").classList.toggle("hidden", !isArchiveBanner);
       $("ch-clock-grid").classList.toggle("hidden", isArchiveBanner);
       $("ch-countdown-hud").querySelector(".incursion-meter").classList.toggle("hidden", isArchiveBanner);
@@ -2995,7 +3046,10 @@
 
       if (isArchiveBanner) {
         $("ch-custom-dt").classList.add("hidden");
-        const st = activeItem.archiveStats || {};
+        const st = passed ? {
+          status: activeItem.medium === "film" ? "RELEASED" : "PREMIERED",
+          span: new Date(activeItem.presets[ps.value].iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase(),
+        } : activeItem.archiveStats || {};
         $("ch-arch-status").textContent = st.status || "SERIES COMPLETE";
         $("ch-arch-span").textContent = st.span || "";
         const statsEl = $("ch-arch-stats");
@@ -3006,9 +3060,10 @@
           sp.textContent = val;
           statsEl.appendChild(sp);
         });
-        $("ch-phase-tag").textContent = (activeItem.phaseLabels && activeItem.phaseLabels.archive) || "ARCHIVE MODE";
+        $("ch-phase-tag").textContent = activeItem.phaseLabels?.[passed ? "arrived" : "archive"] || (passed ? "ARRIVED" : "ARCHIVE MODE");
         $("ch-countdown-hud").classList.remove("arrived");
         $("ch-secondary-clocks").innerHTML = "";
+        if (passed) renderSecondaryClocks();
         return;
       }
 
@@ -3026,7 +3081,7 @@
 
     function updateCountdown() {
       if (!activeItem) return;
-      if (activeItem.mode === "archive" && $("ch-preset-select").value !== "custom") return;
+      if (!$("ch-archive-banner").classList.contains("hidden")) return;
       const now = Date.now();
       const diff = Math.max(0, targetTime - now);
       const vals = {
@@ -3058,7 +3113,7 @@
 
     $("ch-preset-select").addEventListener("change", (e) => {
       localStorage.setItem(`${prefix}_preset_${activeItem.id}`, e.target.value);
-      loadTargetTime(); updateCountdown();
+      loadTargetTime(e.target.value); updateCountdown();
     });
     $("ch-custom-dt").addEventListener("change", (e) => {
       if (e.target.value) { localStorage.setItem(`${prefix}_custom_${activeItem.id}`, e.target.value); loadTargetTime(); updateCountdown(); }
@@ -6880,6 +6935,57 @@
     };
 
 
+    // Keep keyboard focus inside the top overlay, then hand it back to whatever opened it.
+    // The board's side drawer is not modal: the board beside it stays usable.
+    const overlays = [];
+    const isOverlayOpen = el => !el.matches(".hidden, .is-closing, .is-side-drawer");
+    const topOverlay = () => document.querySelector("dialog:modal") ? null : overlays.at(-1)?.el;
+    let lastPageFocus = null;
+    root.addEventListener("focusin", event => {
+      if (!event.target.closest(".modal-backdrop")) lastPageFocus = event.target;
+    });
+    function syncOverlay(el) {
+      if (el.id === "ch-modal") el.setAttribute("aria-modal", String(!el.classList.contains("is-side-drawer")));
+      const index = overlays.findIndex(entry => entry.el === el);
+      if (isOverlayOpen(el) === index >= 0) return;
+      const active = document.activeElement;
+      if (index < 0) {
+        const opener = el.contains(active) || active === document.body ? lastPageFocus : active;
+        overlays.push({ el, opener });
+        if (topOverlay() === el && !el.contains(active)) el.focus({ preventScroll: true });
+        return;
+      }
+      const wasTop = index === overlays.length - 1;
+      const [{ opener }] = overlays.splice(index, 1);
+      if (!wasTop || document.querySelector("dialog:modal") || (active !== document.body && !el.contains(active))) return;
+      const usable = node => node?.isConnected && node !== document.body && node.getClientRects().length > 0;
+      const target = [opener, topOverlay(), $("ch-track").children[activeIndex]].find(usable);
+      target?.focus({ preventScroll: true });
+    }
+    if (!cfg.preview) {
+      const observer = new MutationObserver(records => new Set(records.map(record => record.target)).forEach(syncOverlay));
+      root.querySelectorAll(".modal-backdrop").forEach(el => {
+        el.tabIndex = -1;
+        observer.observe(el, { attributes: true, attributeFilter: ["class"] });
+      });
+      document.addEventListener("keydown", event => {
+        if (event.key !== "Tab" || event.defaultPrevented) return;
+        const el = topOverlay();
+        const active = document.activeElement;
+        // Leave focus alone in panels that a host app adds outside the hub.
+        if (!el || (active !== document.body && !root.contains(active))) return;
+        const stops = [...el.querySelectorAll("a[href], button, input, select, textarea, iframe, [tabindex]")]
+          .filter(node => node.tabIndex >= 0 && !node.disabled && !node.closest("[inert]") &&
+            node.getClientRects().length && getComputedStyle(node).visibility !== "hidden");
+        if (!stops.length) { event.preventDefault(); el.focus({ preventScroll: true }); return; }
+        const edge = event.shiftKey ? stops[0] : stops.at(-1);
+        if (active !== edge && active !== el && el.contains(active)) return;
+        if (active === el && !event.shiftKey) return;
+        event.preventDefault();
+        (event.shiftKey ? stops.at(-1) : stops[0]).focus();
+      });
+    }
+
     window.addEventListener("keydown", (e) => {
       if (e.defaultPrevented || e.target?.closest?.("dialog[open]")) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -7455,9 +7561,47 @@
       if (idx !== -1) {
         setActiveIndex(idx, false);
         const raw = filteredEntries[idx];
+        if (isLocked(resolveEntry(raw))) showToast("DOSSIER REDACTED BY SPOILER GUARD");
+        else if (needsSpoilerChoice(raw)) askSpoilerLevel(raw);
+        else openModal(raw);
+      }
+    }
+
+    // A shared link can reach someone who has never set the guard, so ask before showing later material.
+    function needsSpoilerChoice(raw) {
+      return cfg.gateMode === "spoiler" && !cfg.preview && !(activeItem.seasons?.length && getSyncSpoiler()) &&
+        savedSpoilerLevel(activeItem.id) === null && savedSpoilerLevel() === null && isLocked(resolveEntry(raw), 1);
+    }
+
+    function askSpoilerLevel(raw) {
+      const item = activeItem;
+      const dialog = $("ch-spoiler-ask");
+      const select = $("ch-spoiler-ask-level");
+      const gate = $("ch-gate-select");
+      const seasonal = usesSeasonSpoilers(item);
+      $("ch-spoiler-ask-title").textContent = seasonal ? "How far have you watched?" : "How much do you want to see?";
+      $("ch-spoiler-ask-text").textContent =
+        `This link opens a ${item.title} dossier with later-story details. Your choice is saved, and you can change it with the Spoiler Guard.`;
+      const options = getSpoilerOptions(item).reverse();
+      populateGateOptions(select, options.map(({ value }, index) => ({
+        value,
+        label: index === options.length - 1 ? "Show everything"
+          : item.spoilerLabels?.[value] || (seasonal ? `Through season ${value}` : `Through level ${value}`),
+      })));
+      select.value = String(options[0].value);
+      dialog.returnValue = "";
+      dialog.onclose = () => {
+        if (activeItem !== item || hubHomeActive) return;
+        // Closing without an answer keeps the safest level for this visit, so nothing is revealed.
+        gate.value = dialog.returnValue === "apply" ? select.value : String(options[0].value);
+        gateValue = Number(gate.value);
+        if (dialog.returnValue === "apply") rememberSpoilerLevel(select.value === String(options.at(-1).value) ? Infinity : gateValue);
+        else manualSpoilerValue = gateValue;
+        renderCurrentView();
         if (!isLocked(resolveEntry(raw))) openModal(raw);
         else showToast("DOSSIER REDACTED BY SPOILER GUARD");
-      }
+      };
+      dialog.showModal();
     }
 
     function loadArchiveRoute(itemId, params) {
@@ -7611,5 +7755,5 @@
     return { getCatalogSpoilerLevel, layoutBar, openArchive, refreshArchive, setCatalogItemAction, refreshLibrary, catalogCredits, openCatalogCredits };
   }
 
-  window.ClockHub = { init, resolveLayout };
+  window.ClockHub = { init, resolveLayout, currentPreset };
 })();

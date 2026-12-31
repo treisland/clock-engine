@@ -33,6 +33,14 @@ Dossier boards offer **Connections only** with expandable neighbors. The episode
 
 People records may include `bioSource` and a `creditsLens` array. A Lens card can supply `title`, `summary`, `source`, `showId`, and optional `dossierId`, `variantId`, `season`, `episode`, or `minSeason`. Cast flips and profiles render the same sourced content and apply Spoiler Guard before revealing protected credits.
 
+## Countdowns, Spoiler Guard and overlays
+
+An archive's `presets` roll forward. The clock and catalog tile use `defaultPreset` while its date is ahead, then the next upcoming preset. Once every date has passed, the archive shows a dated "Released" or "Premiered" banner and is listed under Archives. A reader can still pick a passed date for the current visit.
+
+Spoiler Guard choices are saved for each archive under `<storagePrefix>_spoiler_<id>`. Archives without their own choice use the last one made. A reader who has never set the guard and follows a link to a dossier above level 1 is asked how far they have watched before it opens.
+
+Overlays keep keyboard focus inside while open and return it to the control that opened them. The board's side drawer is not modal, so the board stays usable beside it.
+
 ### Optional creator footer
 
 Set `creator` in `ClockHub.init` with a `name`, HTTPS `url`, optional `avatar` image path and optional `handle`. The signature uses `hubLogo` and `footerNote`. Set `releaseTag` alongside the GitHub repository URL in `repoUrl` to link to release notes. Omitting the creator retains the compact footer.
