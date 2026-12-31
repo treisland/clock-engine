@@ -689,6 +689,7 @@
       root.style.setProperty("--tile-width", (136 + size * 2.4) + "px");
       root.style.setProperty("--row-height", (56 + size * .92) + "px");
       root.style.setProperty("--slide-width", (48 + size * .43) + "%");
+      root.style.setProperty("--card-width", (272 + size * 2.4) + "px");
     }
 
     function layoutBar(section, root, onChange) {
@@ -4028,7 +4029,7 @@
             <p class="card-summary">${esc(d.summary)}</p>
             ${!locked && hasCardIntel(d) ? `<div class="card-intel"><span class="intel-label">${esc(d.intelLabel)}</span><span class="intel-value">${esc(d.intelValue)}</span></div>` : ""}
           </div>
-          ${pinHtml}`;
+          <div class="card-actions">${pinHtml}</div>`;
         if (locked) card.setAttribute("aria-disabled", "true");
         card.setAttribute("role", "group");
         card.setAttribute("aria-label", locked ? "Redacted dossier" : d.title);
@@ -4056,7 +4057,7 @@
             playTone(600, 0.04);
           });
         });
-        if (!locked) addBoardJump(card, raw, d.title);
+        if (!locked) addBoardJump(card.querySelector(".card-actions"), raw, d.title);
         const pinBtn = card.querySelector(".card-pin-btn");
         if (pinBtn) {
           pinBtn.addEventListener("click", (e) => { e.stopPropagation(); togglePin(d); });

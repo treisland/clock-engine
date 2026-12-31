@@ -4120,10 +4120,63 @@ body.clock-preview { margin: 0; display: grid; min-height: 100dvh; align-items: 
 }
 
 /* Records retain the focus carousel, pins and era controls. */
+.card-actions { display: contents; }
 #ch-stage[data-layout=carousel] .dossier-card {
-  flex-basis: clamp(min(270px,72vw),var(--slide-width),82%);
+  flex-basis: min(var(--card-width),78vw); height: clamp(480px,74vh,600px); min-height: 0;
 }
-#ch-stage[data-layout=carousel] .card-media { height: auto; aspect-ratio: 2 / 1; min-height: 190px; max-height: 46vh; }
+#ch-stage[data-layout=carousel] .dossier-card::after { display: none; }
+/* Artwork gives up height only when a long title or summary needs it. */
+#ch-stage[data-layout=carousel] .card-media { flex: 0 1 60%; height: auto; min-height: 28%; }
+#ch-stage[data-layout=carousel] .card-media-scrim {
+  background: linear-gradient(180deg,rgba(6,7,11,.06) 0%,rgba(6,7,11,.08) 54%,#0b0e16 100%);
+}
+#ch-stage[data-layout=carousel] .card-body {
+  position: relative; z-index: 3; margin-top: -2px;
+  flex: 1 0 auto; justify-content: flex-start; gap: 9px; padding: 12px 20px 8px; background: #0b0e16;
+}
+#ch-stage[data-layout=carousel] .card-title { font-size: clamp(1.3rem,calc(var(--card-width) / 14),1.78rem); line-height: 1.08; overflow-wrap: anywhere; }
+#ch-stage[data-layout=carousel] .card-summary {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
+  font-size: .95rem; line-height: 1.45; overflow-wrap: anywhere;
+}
+#ch-stage[data-layout=carousel] .card-badges { order: 1; }
+@media (max-height: 760px) { #ch-stage[data-layout=carousel] .card-summary { -webkit-line-clamp: 2; } }
+#ch-stage[data-layout=carousel] .card-intel { display: none; }
+#ch-stage[data-layout=carousel] .card-actions {
+  display: flex; flex: none; flex-direction: row-reverse; gap: 6px; padding: 0 14px 12px; background: #0b0e16;
+}
+#ch-stage[data-layout=carousel] .card-actions button {
+  position: static; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  border: 1px solid rgba(255,255,255,.2); border-radius: 8px; font-size: 1.05rem;
+  color: var(--accent-primary); background: rgba(9,12,19,.78);
+}
+#ch-stage[data-layout=carousel] .card-actions button:is(:hover,:focus-visible,.pinned) { border-color: currentColor; }
+#ch-stage[data-layout=carousel] .card-actions svg { width: 18px; height: 18px; }
+@media (pointer: coarse) {
+  #ch-stage[data-layout=carousel] .card-actions button { width: 44px; height: 44px; }
+}
+/* Locked cards keep the card shape without exposing the record. */
+#ch-stage[data-layout=carousel] .spoiler-lock {
+  justify-content: flex-start; align-items: flex-start; text-align: left; gap: 10px; padding: 0 20px 20px;
+  backdrop-filter: none; background: #0b0e16;
+}
+#ch-stage[data-layout=carousel] .spoiler-lock::before {
+  content: "🔒"; display: grid; place-items: center; align-self: stretch; flex: 0 0 60%; margin: 0 -20px 6px; font-size: 2rem;
+  background: linear-gradient(180deg,transparent 54%,#0b0e16),
+    repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 2px,transparent 2px 14px),#0e131f;
+}
+@media (min-width: 721px) {
+  #ch-stage[data-layout=carousel] .has-left-art { flex-basis: min(calc(var(--card-width) * 1.7),78vw); }
+  #ch-stage[data-layout=carousel] .has-left-art .card-media { flex: 0 0 42%; }
+  #ch-stage[data-layout=carousel] .has-left-art .card-body { flex: 1; padding: 18px 16px 60px; }
+  #ch-stage[data-layout=carousel] .has-left-art .card-actions { position: absolute; right: 0; bottom: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #ch-stage[data-layout=carousel] #ch-track { transition: transform 1.04s cubic-bezier(.22,1,.36,1); }
+  #ch-stage[data-layout=carousel] .dossier-card {
+    transition: transform .9s cubic-bezier(.22,1,.36,1), opacity .8s ease, filter .8s ease, border-color .7s ease, box-shadow .8s ease;
+  }
+}
 #ch-stage:not([data-layout=carousel]) :is(.nav-arrow,.card-emblem,.card-badges,.card-summary,.card-intel),
 #ch-stage:not([data-layout=carousel]) .dossier-card::after { display: none; }
 #ch-stage:not([data-layout=carousel]) #ch-viewport {
@@ -4191,7 +4244,6 @@ body.clock-preview { margin: 0; display: grid; min-height: 100dvh; align-items: 
   .layout-lane .inst-film-cover-wrap { justify-self: center; }
 }
 @media (max-width: 600px) {
-  #ch-stage[data-layout=carousel] .dossier-card { flex-basis: clamp(56%,var(--slide-width),78%); }
   #ch-stage[data-layout=carousel] .nav-arrow { top: 30%; }
 }
 #ch-stage[data-layout=grid] .card-type-pill { max-width: calc(100% - 60px); white-space: normal; }
