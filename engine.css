@@ -4131,6 +4131,7 @@ body.clock-preview { margin: 0; display: grid; min-height: 100dvh; align-items: 
   background: linear-gradient(180deg,rgba(6,7,11,.06) 0%,rgba(6,7,11,.08) 54%,#0b0e16 100%);
 }
 #ch-stage[data-layout=carousel] .card-body {
+  position: relative; z-index: 3; margin-top: -2px;
   flex: 1 0 auto; justify-content: flex-start; gap: 9px; padding: 12px 20px 8px; background: #0b0e16;
 }
 #ch-stage[data-layout=carousel] .card-title { font-size: clamp(1.3rem,calc(var(--card-width) / 14),1.78rem); line-height: 1.08; overflow-wrap: anywhere; }
